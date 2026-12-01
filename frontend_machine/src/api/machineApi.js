@@ -349,6 +349,7 @@ export async function loginMachineOperator(payload) {
       operatorName: String(payload.operatorName || "").trim(),
       branchdetail: String(payload.branchdetail || "").trim(),
 
+      woNo: String(payload.woNo || "").trim(),
       processName: String(payload.processName || "").trim(),
       styleName: String(payload.styleName || "").trim(),
 
@@ -660,12 +661,17 @@ export async function importProcessStyles(rows) {
   return await readResponse(res);
 }
 
-export async function syncProcessStylesFromGcc() {
+export async function syncProcessStylesFromGcc(woNos = []) {
+  const list = Array.isArray(woNos)
+    ? woNos.map((item) => String(item || "").trim()).filter(Boolean)
+    : [];
+
   const res = await fetch("/api/process-style/sync-gcc", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
+    body: JSON.stringify(list.length ? { woNos: list } : {}),
   });
 
   return await readResponse(res);

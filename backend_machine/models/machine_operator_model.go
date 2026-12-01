@@ -8,6 +8,7 @@ type MachineOperatorLoginRequest struct {
 	OperatorName string `json:"operatorName"`
 	BranchDetail string `json:"branchdetail"`
 	WoNo         string `json:"woNo"`
+	WoNoAlt      string `json:"wo_no,omitempty"`
 	ProcessName  string `json:"processName"`
 	StyleName    string `json:"styleName"`
 }

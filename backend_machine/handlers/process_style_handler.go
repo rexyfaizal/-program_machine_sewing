@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -407,12 +408,19 @@ func (h *Handler) ProcessStyleGccList(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type processStyleSyncGccRequest struct {
+	WoNos []string `json:"woNos"`
+	WoNo  []string `json:"wo_no"`
+}
+
 // ProcessStyleSyncGcc godoc
 // @Summary Sinkron Master IE dari GCC
-// @Description Ambil semua detail-proses GCC, replace total tabel gcc_smv_process
+// @Description Sync API WO. Body opsional {woNos:[...]} untuk sync parsial dari Master IE.
 // @Tags Process Style
+// @Accept json
 // @Produce json
 // @Success 200 {object} models.GccSmvSyncResponse
+// @Failure 400 {string} string
 // @Failure 500 {string} string
 // @Router /process-style/sync-gcc [post]
 func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
@@ -421,30 +429,57 @@ func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Sync by WO list (GCC_WO_NOS) via API smv-detail-proses-wo.
 	ctx, cancel := contextWithTimeout(r, 45*time.Minute)
 	defer cancel()
 
-	woNos := utils.GccWoNosFromEnv()
+	var body processStyleSyncGccRequest
+	if r.Body != nil {
+		err := json.NewDecoder(r.Body).Decode(&body)
+		if err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, "Body sync tidak valid: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+
+	manualParts := make([]string, 0, len(body.WoNos)+len(body.WoNo))
+	manualParts = append(manualParts, body.WoNos...)
+	manualParts = append(manualParts, body.WoNo...)
+	manualWOs := utils.ParseGccWoNos(manualParts...)
+
+	partial := len(manualWOs) > 0
+	woNos := manualWOs
+	if !partial {
+		woNos = utils.GccWoNosFromEnv()
+	}
 	if len(woNos) == 0 {
-		http.Error(w, "GCC_WO_NOS kosong di env — isi daftar WO aktif", http.StatusBadRequest)
+		http.Error(w, "Daftar WO kosong — isi di Master IE atau GCC_WO_NOS di env", http.StatusBadRequest)
 		return
 	}
 
-	rows, meta, batchesFetched, err := utils.FetchAllGccSmvFlatRows(ctx)
+	rows, meta, batchesFetched, err := utils.FetchAllGccSmvFlatRowsByWoNos(ctx, woNos)
 	if err != nil {
 		http.Error(w, "Gagal ambil data GCC WO: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 
-	stats, err := h.Repo.UpsertGccSmvProcessFromGcc(ctx, rows)
+	var stats repository.GccSmvUpsertStats
+	if partial {
+		stats, err = h.Repo.UpsertGccSmvProcessFromGcc(ctx, rows, woNos...)
+	} else {
+		stats, err = h.Repo.UpsertGccSmvProcessFromGcc(ctx, rows)
+	}
 	if err != nil {
 		http.Error(w, "Gagal upsert gcc_smv_process: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
+	mode := "full (env)"
+	if partial {
+		mode = "parsial (Master IE)"
+	}
 	msg := fmt.Sprintf(
-		"Sinkron API WO selesai (%d WO, %d batch). Baru: %d, update: %d, dihapus: %d.",
+		"Sinkron API WO %s selesai (%d WO, %d batch). Baru: %d, update: %d, dihapus: %d.",
+		mode,
 		len(woNos),
 		batchesFetched,
 		stats.Inserted,

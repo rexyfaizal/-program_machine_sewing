@@ -49,6 +49,10 @@ func normalizeOperatorInput(input models.MachineOperatorLoginRequest) models.Mac
 	input.OperatorName = strings.TrimSpace(input.OperatorName)
 	input.BranchDetail = strings.TrimSpace(input.BranchDetail)
 	input.WoNo = strings.TrimSpace(input.WoNo)
+	if input.WoNo == "" {
+		input.WoNo = strings.TrimSpace(input.WoNoAlt)
+	}
+	input.WoNoAlt = ""
 	input.ProcessName = strings.TrimSpace(input.ProcessName)
 	input.StyleName = strings.TrimSpace(input.StyleName)
 

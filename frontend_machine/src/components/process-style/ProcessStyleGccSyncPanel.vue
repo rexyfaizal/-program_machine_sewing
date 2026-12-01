@@ -1,4 +1,6 @@
 <script setup>
+import { ref } from "vue";
+
 const props = defineProps({
   isAdmin: {
     type: Boolean,
@@ -23,6 +25,19 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["sync"]);
+
+const woInput = ref("");
+
+function parseWoInput(text) {
+  return String(text || "")
+    .split(/[\s,;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function onSync() {
+  emit("sync", { woNos: parseWoInput(woInput.value) });
+}
 </script>
 
 <template>
@@ -31,24 +46,35 @@ const emit = defineEmits(["sync"]);
       <div class="import-head-text">
         <h2>Sinkron GCC WO → Tabel Lokal</h2>
         <p>
-          Pakai API baru <strong>smv-detail-proses-wo</strong> berdasarkan daftar
-          <strong>GCC_WO_NOS</strong> di env. Hasil disimpan ke
-          <strong>gcc_smv_process</strong> (WO + Style + Proses) untuk Master IE &amp; login operator.
+          Pakai API <strong>smv-detail-proses-wo</strong>. Isi WO di bawah untuk
+          sync parsial (tanpa edit .env). Kosongkan input untuk sync semua
+          <strong>GCC_WO_NOS</strong> dari env.
         </p>
       </div>
     </div>
+
+    <label class="wo-field">
+      <span>WO manual (opsional)</span>
+      <textarea
+        v-model="woInput"
+        rows="3"
+        placeholder="Contoh: 188912, 189232"
+        :disabled="!props.isAdmin || props.syncing"
+      />
+      <small>Pisahkan dengan koma / spasi / baris baru.</small>
+    </label>
 
     <div class="gcc-sync-actions">
       <button
         type="button"
         class="btn-primary"
         :disabled="!props.isAdmin || props.syncing"
-        @click="emit('sync')"
+        @click="onSync"
       >
         {{ props.syncing ? "Menyinkronkan..." : "Sinkron dari GCC WO" }}
       </button>
       <small>
-        Sync per batch WO dari env. Data lama tanpa WO akan diganti saat sinkron.
+        Sync parsial hanya update WO yang diisi; WO lain di Master IE tetap aman.
       </small>
     </div>
 
@@ -73,6 +99,42 @@ const emit = defineEmits(["sync"]);
 <style scoped>
 .gcc-sync-card {
   grid-column: 1 / -1;
+}
+
+.wo-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.wo-field span {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.wo-field textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  color: #0f172a;
+  background: #fff;
+}
+
+.wo-field textarea:disabled {
+  opacity: 0.65;
+  background: #f8fafc;
+}
+
+.wo-field small {
+  color: #64748b;
+  font-weight: 700;
+  font-size: 12px;
 }
 
 .gcc-sync-actions {

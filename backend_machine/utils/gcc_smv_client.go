@@ -118,30 +118,68 @@ func gccWoBatchSize() int {
 	return n
 }
 
-// GccWoNosFromEnv daftar WO aktif dari GCC_WO_NOS (comma/semicolon/newline).
-func GccWoNosFromEnv() []string {
-	raw := strings.TrimSpace(os.Getenv("GCC_WO_NOS"))
-	if raw == "" {
-		return nil
-	}
-	parts := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ',' || r == ';' || r == '\n' || r == '\r' || r == '\t' || r == ' '
-	})
-	out := make([]string, 0, len(parts))
-	seen := make(map[string]bool, len(parts))
-	for _, part := range parts {
-		wo := strings.TrimSpace(part)
-		if wo == "" {
-			continue
+// ParseGccWoNos pecah daftar WO dari teks/slice (koma/spasi/baris).
+func ParseGccWoNos(values ...string) []string {
+	out := make([]string, 0, 32)
+	seen := make(map[string]bool, 32)
+	for _, raw := range values {
+		parts := strings.FieldsFunc(raw, func(r rune) bool {
+			return r == ',' || r == ';' || r == '\n' || r == '\r' || r == '\t' || r == ' '
+		})
+		for _, part := range parts {
+			wo := strings.TrimSpace(part)
+			if wo == "" {
+				continue
+			}
+			key := strings.ToLower(wo)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, wo)
 		}
-		key := strings.ToLower(wo)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, wo)
 	}
 	return out
+}
+
+// GccWoNosFromEnv daftar WO aktif dari GCC_WO_NOS (comma/semicolon/newline).
+func GccWoNosFromEnv() []string {
+	return ParseGccWoNos(os.Getenv("GCC_WO_NOS"))
+}
+
+// gccTanggalRank untuk banding tanggal SMV (YYYY-MM-DD / format parseable). Kosong = 0.
+func gccTanggalRank(value string) int64 {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return 0
+	}
+	layouts := []string{
+		"2006-01-02",
+		"2006-01-02 15:04:05",
+		"02/01/2006",
+		"02-01-2006",
+		time.RFC3339,
+	}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.UTC().Unix()
+		}
+	}
+	// Fallback lexicographic-ish for YYYY-MM-DD-like strings.
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, raw)
+	if digits == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 func cleanGccText(value string) string {
@@ -344,7 +382,7 @@ func FetchAllGccSmvFlatRows(ctx context.Context) ([]models.GccSmvFlatRow, GccSmv
 // FetchAllGccSmvFlatRowsByWoNos batch-call API WO lalu flatten + dedupe.
 func FetchAllGccSmvFlatRowsByWoNos(ctx context.Context, woNos []string) ([]models.GccSmvFlatRow, GccSmvPagination, int, error) {
 	batchSize := gccWoBatchSize()
-	seen := make(map[string]bool)
+	seen := make(map[string]int)
 	out := make([]models.GccSmvFlatRow, 0, 4096)
 	batchesFetched := 0
 	headersFetched := 0
@@ -371,10 +409,14 @@ func FetchAllGccSmvFlatRowsByWoNos(ctx context.Context, woNos []string) ([]model
 
 		for _, row := range FlattenGccSmvWoData(parsed.Data) {
 			key := strings.ToLower(row.WoNo) + "|" + strings.ToLower(row.Style) + "|" + strings.ToLower(row.NamaProses)
-			if seen[key] {
+			if idx, ok := seen[key]; ok {
+				// Keep tanggal SMV terbaru untuk kunci yang sama.
+				if gccTanggalRank(row.Tanggal) > gccTanggalRank(out[idx].Tanggal) {
+					out[idx] = row
+				}
 				continue
 			}
-			seen[key] = true
+			seen[key] = len(out)
 			out = append(out, row)
 		}
 	}

@@ -151,11 +151,18 @@ async function handleMachineIdImport() {
   }
 }
 
-async function handleSyncGcc() {
+async function handleSyncGcc(payload = {}) {
   if (!isAdmin.value || syncing.value) return;
 
+  const woNos = Array.isArray(payload?.woNos)
+    ? payload.woNos.map((item) => String(item || "").trim()).filter(Boolean)
+    : [];
+  const partial = woNos.length > 0;
+
   const ok = window.confirm(
-    "Sinkron API WO GCC → gcc_smv_process.\n\n- Sumber: GCC_WO_NOS di env\n- Data baru: ditambah\n- Data lama: diupdate jika berubah\n- Yang tidak ada di sync ini: dihapus\n\nLanjutkan?"
+    partial
+      ? `Sinkron parsial WO:\n${woNos.join(", ")}\n\n- Hanya WO di atas yang di-update\n- WO lain di Master IE tetap aman\n\nLanjutkan?`
+      : "Sinkron full dari GCC_WO_NOS di env.\n\n- Data baru: ditambah\n- Data lama: diupdate jika berubah\n- Yang tidak ada di daftar env: dihapus\n\nLanjutkan?"
   );
   if (!ok) return;
 
@@ -165,7 +172,7 @@ async function handleSyncGcc() {
   syncResult.value = null;
 
   try {
-    const result = await syncProcessStylesFromGcc();
+    const result = await syncProcessStylesFromGcc(woNos);
     syncResult.value = result || null;
     syncSuccessMessage.value =
       result?.message ||

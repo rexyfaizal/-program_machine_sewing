@@ -135,14 +135,32 @@ END
 	return nil
 }
 
-// UpsertGccSmvProcessFromGcc: insert baru + update yang berubah, lalu hapus yang tidak ada di GCC.
+// UpsertGccSmvProcessFromGcc: insert/update dari GCC.
+// Jika scopeWoNos diisi: hapus data usang hanya untuk WO itu (sync parsial).
+// Jika scopeWoNos kosong: hapus semua baris yang tidak ikut sync ini (full sync).
 func (r *Repository) UpsertGccSmvProcessFromGcc(
 	ctx context.Context,
 	rows []models.GccSmvFlatRow,
+	scopeWoNos ...string,
 ) (GccSmvUpsertStats, error) {
 	stats := GccSmvUpsertStats{}
 	if err := r.EnsureGccSmvProcessSchema(ctx); err != nil {
 		return stats, err
+	}
+
+	scope := make([]string, 0, len(scopeWoNos))
+	scopeSeen := make(map[string]bool, len(scopeWoNos))
+	for _, wo := range scopeWoNos {
+		wo = cleanProcessStyleImportText(wo)
+		if wo == "" {
+			continue
+		}
+		key := strings.ToLower(wo)
+		if scopeSeen[key] {
+			continue
+		}
+		scopeSeen[key] = true
+		scope = append(scope, wo)
 	}
 
 	clean := make([]models.GccSmvFlatRow, 0, len(rows))
@@ -203,11 +221,22 @@ func (r *Repository) UpsertGccSmvProcessFromGcc(
 		stats.Updated += upd
 	}
 
-	delResult, err := tx.ExecContext(
-		ctx,
-		`DELETE FROM dbo.gcc_smv_process WHERE synced_at < @sync_at;`,
-		sql.Named("sync_at", syncAt),
-	)
+	delQuery := `DELETE FROM dbo.gcc_smv_process WHERE synced_at < @sync_at`
+	delArgs := []any{sql.Named("sync_at", syncAt)}
+	if len(scope) > 0 {
+		params := make([]string, 0, len(scope))
+		for i, wo := range scope {
+			name := fmt.Sprintf("wo%d", i)
+			params = append(params, "@"+name)
+			delArgs = append(delArgs, sql.Named(name, strings.ToLower(wo)))
+		}
+		delQuery += fmt.Sprintf(
+			` AND LOWER(LTRIM(RTRIM(wo_no))) IN (%s)`,
+			strings.Join(params, ", "),
+		)
+	}
+
+	delResult, err := tx.ExecContext(ctx, delQuery, delArgs...)
 	if err != nil {
 		return stats, fmt.Errorf("gagal hapus data GCC yang sudah tidak ada: %w", err)
 	}

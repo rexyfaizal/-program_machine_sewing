@@ -17,13 +17,16 @@ services:
       # Origin yang boleh akses WebSocket/CORS. "*" = semua (tool internal).
       # Bisa dibatasi, contoh: "http://10.5.0.107:5175,http://103.24.148.59:5175"
       APP_ALLOWED_ORIGINS: "${APP_ALLOWED_ORIGINS:-*}"
-      # Sync Master IE dari GCC API WO. .env di backend_machine/ TIDAK otomatis masuk container.
+      # Sync Master IE — API WO baru saja (smv-detail-proses-wo).
+      # API lama detail-proses / GCC_SMV_PAGE_LIMIT / GCC_SMV_DATE TIDAK dipakai.
+      # .env di backend_machine/ TIDAK otomatis masuk container; pakai .env di root
+      # (sejajar docker-compose.yml) atau default di bawah ini.
       GCC_BASE_URL: "${GCC_BASE_URL:-http://10.8.18.60:7186}"
       GCC_API_KEY: "${GCC_API_KEY:-134679}"
       GCC_SMV_WO_PATH: "${GCC_SMV_WO_PATH:-/api/prd/smv-detail-proses-wo}"
       GCC_SMV_HTTP_TIMEOUT_SEC: "${GCC_SMV_HTTP_TIMEOUT_SEC:-300}"
       GCC_SMV_WO_BATCH_SIZE: "${GCC_SMV_WO_BATCH_SIZE:-20}"
-      GCC_WO_NOS: "${GCC_WO_NOS:-189084,26001483,189108,189125,189114,26001795,188239,188764,188776,188944,26001225,188539,188914,189293,189297,26001794,188765,188766,188775,189071}"
+      GCC_WO_NOS: "${GCC_WO_NOS:-189084,26001483,189108,189125,189114,26001795,188239,188764,188776,188944,26001225,188539,188534,189232,188912,188914,189293,189297,26001794,188765,188766,188775,189071}"
     ports:
       - "5500:5500"
     restart: unless-stopped
