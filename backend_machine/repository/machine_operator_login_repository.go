@@ -32,6 +32,10 @@ func (r *Repository) LoginMachineOperator(ctx context.Context, input models.Mach
 		return models.MachineOperatorLoginResponse{}, fmt.Errorf("proses wajib diisi")
 	}
 
+	if err := r.EnsureMachineOperatorSessionSchema(ctx); err != nil {
+		return models.MachineOperatorLoginResponse{}, fmt.Errorf("gagal ensure kolom wo_no session: %w", err)
+	}
+
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return models.MachineOperatorLoginResponse{}, err
