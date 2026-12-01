@@ -441,11 +441,12 @@
 }
 
 .machine-table-panel .col-proses-id {
-  width: 96px;
-  min-width: 80px;
-  max-width: 120px;
-  white-space: nowrap;
+  width: 180px;
+  min-width: 140px;
+  max-width: 240px;
+  white-space: normal;
   font-size: 12px;
+  word-break: break-word;
 }
 
 .machine-table-panel .col-style {
@@ -477,6 +478,14 @@
   width: 100px;
   min-width: 88px;
   max-width: 120px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.machine-table-panel .col-wo {
+  width: 88px;
+  min-width: 72px;
+  max-width: 110px;
   white-space: nowrap;
   font-size: 12px;
 }

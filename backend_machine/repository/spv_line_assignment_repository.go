@@ -241,14 +241,19 @@ func (r *Repository) RenameSpvLineAssignmentLocation(ctx context.Context, oldLoc
 		SET is_active = 0,
 			updated_at = SYSDATETIME()
 		WHERE UPPER(LTRIM(RTRIM(location))) = UPPER(LTRIM(RTRIM(@new_location)))
-		  AND UPPER(LTRIM(RTRIM(location))) <> UPPER(LTRIM(RTRIM(@old_location)));
+		  AND UPPER(LTRIM(RTRIM(location))) <> UPPER(LTRIM(RTRIM(@old_location)))
+		  AND UPPER(LTRIM(RTRIM(location))) <> UPPER(LTRIM(RTRIM(@old_location_dash)));
 
 		UPDATE dbo.spv_line_assignments
 		SET location = @new_location,
 			updated_at = SYSDATETIME()
-		WHERE UPPER(LTRIM(RTRIM(location))) = UPPER(LTRIM(RTRIM(@old_location)));
+		WHERE UPPER(LTRIM(RTRIM(location))) IN (
+			UPPER(LTRIM(RTRIM(@old_location))),
+			UPPER(LTRIM(RTRIM(@old_location_dash)))
+		);
 	`,
 		sql.Named("old_location", oldLocation),
+		sql.Named("old_location_dash", strings.Replace(oldLocation, " ", " - ", 1)),
 		sql.Named("new_location", newLocation),
 	)
 	return err

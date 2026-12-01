@@ -299,7 +299,7 @@ watch(
           <p class="eyebrow">QR Code Mesin</p>
           <h3>Generate QR PIC & SPV</h3>
           <p>
-            Label cetak: "Wajib Scan" + QR + UUID (tanpa lokasi &amp; tanpa link).
+            Label cetak: "Wajib Scan" + QR + UUID. Klik QR di layar untuk buka login operator.
           </p>
         </div>
 
@@ -361,7 +361,15 @@ watch(
               <strong>Wajib Scan</strong>
             </div>
 
-            <img :src="item.qrDataUrl" :alt="`QR ${item.uuid}`" />
+            <a
+              class="qr-link"
+              :href="item.qrUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              :title="`Buka login operator: ${item.uuid}`"
+            >
+              <img :src="item.qrDataUrl" :alt="`QR ${item.uuid}`" />
+            </a>
 
             <div class="qr-uuid">
               <span>UUID</span>
@@ -567,11 +575,30 @@ watch(
   letter-spacing: 0.01em;
 }
 
+.qr-link {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 12px;
+  line-height: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.qr-link:hover {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28);
+  transform: translateY(-1px);
+}
+
+.qr-link:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
 .qr-card img {
   display: block;
   width: 150px;
   height: 150px;
-  margin: 0 auto 12px;
 }
 
 .qr-uuid {

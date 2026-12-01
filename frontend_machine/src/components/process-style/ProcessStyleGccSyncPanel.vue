@@ -29,11 +29,11 @@ const emit = defineEmits(["sync"]);
   <section class="import-card gcc-sync-card">
     <div class="import-head">
       <div class="import-head-text">
-        <h2>Sinkron GCC → Tabel Lokal</h2>
+        <h2>Sinkron GCC WO → Tabel Lokal</h2>
         <p>
-          Mode <strong>incremental</strong>: insert data baru, update yang berubah,
-          hapus yang sudah tidak ada di GCC. Tabel
-          <strong>gcc_smv_process</strong> dipakai Master IE &amp; login operator.
+          Pakai API baru <strong>smv-detail-proses-wo</strong> berdasarkan daftar
+          <strong>GCC_WO_NOS</strong> di env. Hasil disimpan ke
+          <strong>gcc_smv_process</strong> (WO + Style + Proses) untuk Master IE &amp; login operator.
         </p>
       </div>
     </div>
@@ -45,10 +45,10 @@ const emit = defineEmits(["sync"]);
         :disabled="!props.isAdmin || props.syncing"
         @click="emit('sync')"
       >
-        {{ props.syncing ? "Menyinkronkan..." : "Sinkron dari GCC" }}
+        {{ props.syncing ? "Menyinkronkan..." : "Sinkron dari GCC WO" }}
       </button>
       <small>
-        Ambil data GCC masih perlu waktu (paginasi). DB hanya upsert, tidak hapus-semua dulu.
+        Sync per batch WO dari env. Data lama tanpa WO akan diganti saat sinkron.
       </small>
     </div>
 

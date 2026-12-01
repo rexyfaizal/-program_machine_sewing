@@ -184,6 +184,9 @@ func main() {
 		if err := repo.EnsureGccSmvProcessSchema(ctx); err != nil {
 			log.Println("Peringatan ensure schema gcc_smv_process:", err)
 		}
+		if err := repo.EnsureMachineOperatorSessionSchema(ctx); err != nil {
+			log.Println("Peringatan ensure schema machine_operator_sessions.wo_no:", err)
+		}
 		if err := repo.EnsureAiInsightSchema(ctx); err != nil {
 			log.Println("Peringatan ensure schema ai_insight_log:", err)
 		}
@@ -252,6 +255,7 @@ func main() {
 	mux.HandleFunc("/api/operator-output-target/import", api.OperatorOutputTargetImport)
 	mux.HandleFunc("/api/operator-style-correction/import", api.OperatorStyleCorrectionImport)
 
+	mux.HandleFunc("/api/process-style/wos", api.ProcessStyleWos)
 	mux.HandleFunc("/api/process-style/styles", api.ProcessStyleStyles)
 	mux.HandleFunc("/api/process-style/processes", api.ProcessStyleProcesses)
 	mux.HandleFunc("/api/process-style/list", api.ProcessStyleList)

@@ -1,4 +1,6 @@
 <script setup>
+const LINE_NAME_OPTIONS = Array.from({ length: 15 }, (_, i) => `L${i + 1}`);
+
 const props = defineProps({
   show: {
     type: Boolean,
@@ -48,15 +50,23 @@ function updateLineName(event) {
 
         <div class="field">
           <label>Nama Line</label>
-          <input
-            :value="lineName"
-            placeholder="Contoh: LINE 19 / LINE BACK"
-            @input="updateLineName"
-          />
+          <select :value="lineName" @change="updateLineName">
+            <option value="" disabled>
+              Pilih L1 - L15
+            </option>
+            <option
+              v-for="option in LINE_NAME_OPTIONS"
+              :key="option"
+              :value="option"
+            >
+              {{ option }}
+            </option>
+          </select>
         </div>
 
         <div v-if="mode === 'rename'" class="preview-box">
-          Rename dari <b>{{ oldLineName }}</b> menjadi <b>{{ lineName }}</b>.
+          Rename dari <b>{{ oldLineName }}</b> menjadi
+          <b>{{ lineName || "—" }}</b>.
           Mesin di line lama akan ikut dipindahkan ke nama line baru.
         </div>
       </div>
@@ -136,7 +146,8 @@ function updateLineName(event) {
   margin-bottom: 7px;
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   border: 1px solid #d8e2ee;
   border-radius: 14px;
@@ -145,6 +156,11 @@ function updateLineName(event) {
   padding: 13px 14px;
   font-size: 14px;
   outline: none;
+}
+
+.field select {
+  cursor: pointer;
+  appearance: auto;
 }
 
 .field input[readonly] {

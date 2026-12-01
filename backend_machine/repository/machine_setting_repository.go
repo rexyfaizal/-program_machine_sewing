@@ -87,8 +87,14 @@ func (r *Repository) UpsertMachineSetting(ctx context.Context, input models.Mach
 					WHEN LTRIM(RTRIM(source.machine_id)) = '' THEN target.machine_id
 					ELSE source.machine_id
 				END,
-				pic = source.pic,
-				spv = source.spv,
+				pic = CASE
+					WHEN LTRIM(RTRIM(source.pic)) = '' THEN target.pic
+					ELSE source.pic
+				END,
+				spv = CASE
+					WHEN LTRIM(RTRIM(source.spv)) = '' THEN target.spv
+					ELSE source.spv
+				END,
 				updated_at = SYSDATETIME()
 		WHEN NOT MATCHED THEN
 			INSERT (uuid, custom_name, location, machine_id, pic, spv, updated_at)

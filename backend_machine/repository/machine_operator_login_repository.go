@@ -20,6 +20,10 @@ func (r *Repository) LoginMachineOperator(ctx context.Context, input models.Mach
 		return models.MachineOperatorLoginResponse{}, fmt.Errorf("operatorNik wajib diisi")
 	}
 
+	if input.WoNo == "" {
+		return models.MachineOperatorLoginResponse{}, fmt.Errorf("wo wajib diisi")
+	}
+
 	if input.StyleName == "" {
 		return models.MachineOperatorLoginResponse{}, fmt.Errorf("style wajib diisi")
 	}
@@ -38,7 +42,7 @@ func (r *Repository) LoginMachineOperator(ctx context.Context, input models.Mach
 		return models.MachineOperatorLoginResponse{}, err
 	}
 
-	if err := r.EnsureProcessStylePairExists(ctx, tx, input.StyleName, input.ProcessName); err != nil {
+	if err := r.EnsureProcessStylePairExists(ctx, tx, input.StyleName, input.ProcessName, input.WoNo); err != nil {
 		return models.MachineOperatorLoginResponse{}, err
 	}
 
@@ -52,6 +56,7 @@ func (r *Repository) LoginMachineOperator(ctx context.Context, input models.Mach
 			ISNULL(operator_nik, '') AS operator_nik,
 			ISNULL(operator_name, '') AS operator_name,
 			ISNULL(branchdetail, '') AS branchdetail,
+			ISNULL(wo_no, '') AS wo_no,
 			ISNULL(process_name, '') AS process_name,
 			ISNULL(style_name, '') AS style_name,
 			ISNULL(CONVERT(VARCHAR(19), login_time, 120), '') AS login_time,
@@ -169,6 +174,7 @@ func (r *Repository) LoginMachineOperator(ctx context.Context, input models.Mach
 			operator_nik,
 			operator_name,
 			branchdetail,
+			wo_no,
 			process_name,
 			style_name,
 			login_time,
@@ -186,6 +192,7 @@ func (r *Repository) LoginMachineOperator(ctx context.Context, input models.Mach
 			@operator_nik,
 			@operator_name,
 			@branchdetail,
+			@wo_no,
 			@process_name,
 			@style_name,
 			SYSDATETIME(),
@@ -206,6 +213,7 @@ func (r *Repository) LoginMachineOperator(ctx context.Context, input models.Mach
 		sql.Named("operator_nik", input.OperatorNIK),
 		sql.Named("operator_name", input.OperatorName),
 		sql.Named("branchdetail", input.BranchDetail),
+		sql.Named("wo_no", input.WoNo),
 		sql.Named("process_name", input.ProcessName),
 		sql.Named("style_name", input.StyleName),
 	).Scan(&newID)

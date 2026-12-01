@@ -13,7 +13,7 @@ import {
 } from "../api/machineApi";
 import { getInitialAdminMode } from "../utils/adminMode";
 import { WORK_SECONDS } from "../utils/format";
-import { buildLineShiftConfigMap } from "../utils/gm3Shift";
+import { buildLineShiftConfigMap, parseLocationParts } from "../utils/gm3Shift";
 
 export function useLocationTemplate() {
   const selectedFactory = ref("GM1");
@@ -261,19 +261,116 @@ export function useLocationTemplate() {
     return `${factory} ${line}`;
   }
 
-  function isSameLocation(location, factory, line) {
-    const loc = normalizeText(location);
-    const target = normalizeText(makeLocation(factory, line));
-    const targetDash = normalizeText(`${factory} - ${line}`);
+  function locationFormatVariants(factory, line) {
+    const f = String(factory || "").trim();
+    const l = String(line || "").trim();
+    if (!f || !l) return [];
+    return [`${f} ${l}`, `${f} - ${l}`];
+  }
 
-    return loc === target || loc === targetDash;
+  /**
+   * Samakan alias line lama ke kode standar:
+   * "LINE 5-DEDE W" / "LINE 5" / "L5" → "L5"
+   */
+  function canonicalLineKey(lineName) {
+    const raw = String(lineName || "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, " ");
+    if (!raw) return "";
+
+    let match = raw.match(/^L\s*([1-9]|1[0-5])$/);
+    if (match) return `L${Number(match[1])}`;
+
+    match = raw.match(/^LINE\s*([1-9]|1[0-5])(?=$|[\s\-–_])/);
+    if (match) return `L${Number(match[1])}`;
+
+    return normalizeText(raw);
+  }
+
+  function isSameLocation(location, factory, line) {
+    const loc = String(location || "").trim();
+    if (!loc || loc === "-") return false;
+
+    const targetFactory = normalizeText(factory);
+    const targetLineKey = canonicalLineKey(line);
+    if (!targetFactory || !targetLineKey) return false;
+
+    // Exact match (format lama & baru).
+    for (const variant of locationFormatVariants(factory, line)) {
+      if (normalizeText(loc) === normalizeText(variant)) return true;
+    }
+
+    // Match via parse factory + lineName (termasuk alias LINE 5-* ↔ L5).
+    const parts = parseLocationParts(loc);
+    return (
+      normalizeText(parts.factory) === targetFactory &&
+      canonicalLineKey(parts.lineName) === targetLineKey
+    );
   }
 
   function isMachineInFactory(machine, factory) {
-    const loc = normalizeText(machine.location);
     const f = normalizeText(factory);
+    if (!f) return false;
 
-    return loc.startsWith(f + " ");
+    const parts = parseLocationParts(machine?.location);
+    if (normalizeText(parts.factory) === f) return true;
+
+    const loc = normalizeText(machine?.location);
+    return loc.startsWith(f + " ") || loc.startsWith(f + " - ");
+  }
+
+  function buildLocationUpdatePayload(machine, newLocation) {
+    const setting = machineSettings.value.get(normalizeText(machine?.uuid)) || {};
+    return {
+      uuid: machine.uuid,
+      customName: String(machine.customName || setting.customName || "").trim(),
+      location: newLocation,
+      machineId: String(machine.machineId || setting.machineId || "").trim(),
+      pic: String(machine.pic || setting.pic || "").trim(),
+      spv: String(machine.spv || setting.spv || "").trim(),
+    };
+  }
+
+  async function renameSpvForLine(factory, oldLine, newLine) {
+    const newLocation = makeLocation(factory, newLine);
+    const oldVariants = locationFormatVariants(factory, oldLine);
+
+    for (const oldLocation of oldVariants) {
+      try {
+        await renameSpvLineAssignment(oldLocation, newLocation);
+      } catch (err) {
+        console.warn("Gagal rename SPV assignment:", oldLocation, err);
+      }
+    }
+  }
+
+  async function renameShiftLineConfig(factory, oldLine, newLine) {
+    const oldKey = normalizeText(oldLine);
+    const newKey = normalizeText(newLine);
+    if (!oldKey || !newKey || oldKey === newKey) return;
+
+    const lines = Array.isArray(shiftConfigs.value) ? [...shiftConfigs.value] : [];
+    let changed = false;
+    const nextLines = lines.map((line) => {
+      if (normalizeText(line?.lineName) !== oldKey) return line;
+      changed = true;
+      return { ...line, lineName: newLine };
+    });
+
+    if (!changed) return;
+
+    try {
+      await saveShiftSettings({
+        area: factory,
+        shifts: shiftSettings.value,
+        saturdayShifts: saturdayShiftSettings.value,
+        lines: nextLines,
+      });
+      shiftConfigs.value = nextLines;
+    } catch (err) {
+      console.warn("Gagal rename shift line config:", err);
+    }
   }
 
   function normalizeSetting(item) {
@@ -281,6 +378,7 @@ export function useLocationTemplate() {
       uuid: String(getVal(item, "uuid", "UUID") || ""),
       customName: String(getVal(item, "customName", "CustomName") || ""),
       location: String(getVal(item, "location", "Location") || ""),
+      machineId: String(getVal(item, "machineId", "MachineId", "machine_id") || ""),
       pic: String(getVal(item, "pic", "PIC") || ""),
       spv: String(getVal(item, "spv", "SPV") || ""),
     };
@@ -345,6 +443,9 @@ export function useLocationTemplate() {
       location:
         setting?.location ||
         String(getVal(row, "location", "Location") || "-"),
+      machineId: String(setting?.machineId || "").trim(),
+      pic: String(setting?.pic || "").trim(),
+      spv: String(setting?.spv || "").trim(),
 
       // Status mesin mengikuti MacState dari backend:
       // 2 = Working, 1 = Online, 0 = Offline
@@ -537,10 +638,23 @@ export function useLocationTemplate() {
   }
 
   function spvByLine(line) {
-    const key = normalizeLocationKey(
-      makeLocation(selectedFactory.value, line)
-    );
-    return spvAssignmentMap.value.get(key) || null;
+    const factory = selectedFactory.value;
+    for (const variant of locationFormatVariants(factory, line)) {
+      const hit = spvAssignmentMap.value.get(normalizeLocationKey(variant));
+      if (hit) return hit;
+    }
+
+    const targetFactory = normalizeText(factory);
+    const targetLineKey = canonicalLineKey(line);
+    if (!targetFactory || !targetLineKey) return null;
+
+    for (const value of spvAssignmentMap.value.values()) {
+      const parts = parseLocationParts(value?.location);
+      if (normalizeText(parts.factory) !== targetFactory) continue;
+      if (canonicalLineKey(parts.lineName) === targetLineKey) return value;
+    }
+
+    return null;
   }
 
   async function loadSpvAssignments(factory = selectedFactory.value) {
@@ -683,6 +797,31 @@ export function useLocationTemplate() {
         .sort((a, b) =>
           String(a.machineName).localeCompare(String(b.machineName))
         );
+
+      // Setelah rename ke L1-L15, mesin lama (LINE 5-...) sering nyangkut.
+      // Auto-pulihkan agar muncul lagi di card L5 dll.
+      try {
+        const fixed = await repairStandardLineAliases(selectedFactory.value);
+        if (fixed > 0) {
+          await loadMachineSettings();
+          await loadSpvAssignments(selectedFactory.value);
+          machines.value = machines.value.map((machine) => {
+            const setting = machineSettings.value.get(normalizeText(machine.uuid));
+            if (!setting) return machine;
+            return {
+              ...machine,
+              location: setting.location || machine.location,
+              machineId: setting.machineId || machine.machineId,
+              customName: setting.customName || machine.customName,
+              pic: setting.pic || machine.pic,
+              spv: setting.spv || machine.spv,
+            };
+          });
+          showNotice(`${fixed} mesin dipulihkan ke line standar (L1-L15).`);
+        }
+      } catch (repairErr) {
+        console.warn("Gagal repair alias line:", repairErr);
+      }
     } catch (err) {
       const msg = String(err?.message || err || "");
       if (/failed to fetch/i.test(msg)) {
@@ -753,22 +892,82 @@ export function useLocationTemplate() {
     );
   }
 
+  /** Pulihkan mesin/SPV yang masih pakai nama line lama (LINE 5-...) ke L5 dll. */
+  async function repairStandardLineAliases(factory) {
+    const factoryKey = String(factory || "").trim();
+    if (!factoryKey || !isAdmin.value) return 0;
+
+    const layoutLines = lineLayout.value[factoryKey] || [];
+    const targetByKey = new Map();
+    for (const line of layoutLines) {
+      const key = canonicalLineKey(line);
+      if (!key) continue;
+      // Utamakan nama standar di layout (L1-L15).
+      if (!targetByKey.has(key) || /^L([1-9]|1[0-5])$/i.test(String(line).trim())) {
+        targetByKey.set(key, line);
+      }
+    }
+    if (!targetByKey.size) return 0;
+
+    let fixedMachines = 0;
+    for (const machine of machines.value) {
+      if (!isMachineInFactory(machine, factoryKey)) continue;
+
+      const parts = parseLocationParts(machine.location);
+      const key = canonicalLineKey(parts.lineName);
+      const targetLine = targetByKey.get(key);
+      if (!targetLine) continue;
+      if (normalizeText(parts.lineName) === normalizeText(targetLine)) continue;
+
+      const newLocation = makeLocation(factoryKey, targetLine);
+      try {
+        await saveMachineSetting(buildLocationUpdatePayload(machine, newLocation));
+        machine.location = newLocation;
+        fixedMachines += 1;
+      } catch (err) {
+        console.warn("Gagal pulihkan location mesin:", machine.uuid, err);
+      }
+    }
+
+    // SPV yang masih di location lama ikut dipindah.
+    for (const value of [...spvAssignmentMap.value.values()]) {
+      const parts = parseLocationParts(value?.location);
+      if (normalizeText(parts.factory) !== normalizeText(factoryKey)) continue;
+
+      const key = canonicalLineKey(parts.lineName);
+      const targetLine = targetByKey.get(key);
+      if (!targetLine) continue;
+      if (normalizeText(parts.lineName) === normalizeText(targetLine)) continue;
+
+      try {
+        await renameSpvLineAssignment(
+          value.location,
+          makeLocation(factoryKey, targetLine)
+        );
+      } catch (err) {
+        console.warn("Gagal pulihkan SPV location:", value.location, err);
+      }
+    }
+
+    return fixedMachines;
+  }
+
   async function selectFactory(factory) {
     selectedFactory.value = factory;
     await loadSpvAssignments(factory);
   }
 
+  const STANDARD_LINE_NAMES = Array.from({ length: 15 }, (_, i) => `L${i + 1}`);
+
   function nextLineName(factory) {
     const lines = lineLayout.value[factory] || [];
-    let n = lines.length + 1;
-    let name = `LINE ${n}`;
+    const used = new Set(lines.map((x) => normalizeText(x)));
 
-    while (lines.some((x) => normalizeText(x) === normalizeText(name))) {
-      n++;
-      name = `LINE ${n}`;
+    for (const name of STANDARD_LINE_NAMES) {
+      if (!used.has(normalizeText(name))) return name;
     }
 
-    return name;
+    return "";
   }
 
   function openAddLineModal() {
@@ -785,7 +984,11 @@ export function useLocationTemplate() {
 
     lineModalMode.value = "rename";
     oldLineName.value = line;
-    lineFormName.value = line;
+    const normalized = normalizeText(line);
+    const matched = STANDARD_LINE_NAMES.find(
+      (name) => normalizeText(name) === normalized
+    );
+    lineFormName.value = matched || "";
     lineModalOpen.value = true;
   }
 
@@ -805,7 +1008,15 @@ export function useLocationTemplate() {
     const name = lineFormName.value.trim();
 
     if (!name) {
-      showNotice("Nama line tidak boleh kosong.");
+      showNotice("Pilih nama line L1 - L15.");
+      return;
+    }
+
+    const isStandard = STANDARD_LINE_NAMES.some(
+      (item) => normalizeText(item) === normalizeText(name)
+    );
+    if (!isStandard) {
+      showNotice("Nama line harus L1 sampai L15.");
       return;
     }
 
@@ -836,36 +1047,30 @@ export function useLocationTemplate() {
 
       if (lineModalMode.value === "rename") {
         const oldName = oldLineName.value;
+        const newLocation = makeLocation(factory, name);
 
-        lineLayout.value[factory] = currentLines.map((line) =>
-          normalizeText(line) === normalizeText(oldName) ? name : line
-        );
-
-        // Simpan layout dulu supaya gagal lebih awal sebelum ubah mesin.
-        await saveLineLayout(factory);
-
+        // Pindahkan mesin dulu, baru ganti nama line di layout.
         const affectedMachines = machines.value.filter((m) =>
           isSameLocation(m.location, factory, oldName)
         );
 
         for (const machine of affectedMachines) {
-          await saveMachineSetting({
-            uuid: machine.uuid,
-            customName: machine.customName || "",
-            location: makeLocation(factory, name),
-          });
-        }
-
-        try {
-          await renameSpvLineAssignment(
-            makeLocation(factory, oldName),
-            makeLocation(factory, name)
+          await saveMachineSetting(
+            buildLocationUpdatePayload(machine, newLocation)
           );
-        } catch (err) {
-          console.warn("Gagal rename SPV assignment:", err);
         }
 
-        showNotice("Nama line berhasil diubah.");
+        await renameSpvForLine(factory, oldName, name);
+        await renameShiftLineConfig(factory, oldName, name);
+
+        lineLayout.value[factory] = currentLines.map((line) =>
+          normalizeText(line) === normalizeText(oldName) ? name : line
+        );
+        await saveLineLayout(factory);
+
+        showNotice(
+          `Nama line berhasil diubah. ${affectedMachines.length} mesin ikut dipindahkan.`
+        );
       }
 
       closeLineModal();
@@ -894,11 +1099,7 @@ export function useLocationTemplate() {
 
     try {
       for (const machine of usedMachines) {
-        await saveMachineSetting({
-          uuid: machine.uuid,
-          customName: machine.customName || "",
-          location: "",
-        });
+        await saveMachineSetting(buildLocationUpdatePayload(machine, ""));
       }
 
       lineLayout.value[factory] = (lineLayout.value[factory] || []).filter(
@@ -1091,19 +1292,16 @@ export function useLocationTemplate() {
         });
 
         if (oldMachine) {
-          await saveMachineSetting({
-            uuid: oldMachine.uuid,
-            customName: oldMachine.customName || "",
-            location: "",
-          });
+          await saveMachineSetting(buildLocationUpdatePayload(oldMachine, ""));
         }
       }
 
-      await saveMachineSetting({
-        uuid: form.value.uuid,
-        customName,
-        location: newLocation,
-      });
+      await saveMachineSetting(
+        buildLocationUpdatePayload(
+          { ...selected, customName },
+          newLocation
+        )
+      );
 
       showNotice("Location mesin berhasil disimpan.");
       closeModal();
@@ -1120,11 +1318,7 @@ export function useLocationTemplate() {
     if (!ok) return;
 
     try {
-      await saveMachineSetting({
-        uuid: machine.uuid,
-        customName: machine.customName || "",
-        location: "",
-      });
+      await saveMachineSetting(buildLocationUpdatePayload(machine, ""));
 
       showNotice("Mesin berhasil dihapus dari line.");
       await loadData();

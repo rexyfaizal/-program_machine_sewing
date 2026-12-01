@@ -43,6 +43,99 @@ export function getDisplayMachineName(machine) {
  * "JUKI PS-800 8045-0051" → ["JUKI PS-800", "8045-0051"]
  * "JUKI-0049" → ["JUKI-0049"]
  */
+/**
+ * Process Id tampilan: Style-ProsesID-01
+ * nomor urut = urutan proses unik dalam style yang sama.
+ */
+export function formatCompositeProsesId(style, prosesId, seq = 1) {
+  const styleText = String(style || "").trim();
+  const prosesText = String(prosesId || "").trim();
+  if (!styleText && !prosesText) return "-";
+
+  const seqNum = Math.max(1, Math.floor(Number(seq) || 1));
+  const seqText = String(seqNum).padStart(2, "0");
+  return [styleText, prosesText, seqText].filter(Boolean).join("-");
+}
+
+export function resolveMachineStyleName(machine, operatorRow = null) {
+  return (
+    String(operatorRow?.styleName || "").trim() ||
+    String(machine?.operatorStyleName || "").trim() ||
+    String(machine?.styleName || "").trim()
+  );
+}
+
+export function resolveMachineProsesId(machine, operatorRow = null) {
+  return (
+    String(operatorRow?.prosesId || "").trim() ||
+    String(machine?.operatorProsesId || "").trim() ||
+    ""
+  );
+}
+
+export function resolveMachineWo(machine, operatorRow = null) {
+  return (
+    String(operatorRow?.woNo || operatorRow?.wo || "").trim() ||
+    String(machine?.wo || machine?.operatorWoNo || machine?.workOrder || "").trim()
+  );
+}
+
+/** style|prosesId → nomor urut (1-based) dalam style. */
+export function buildProsesSeqByStyleMap(machines = []) {
+  const prosesByStyle = new Map();
+
+  for (const machine of Array.isArray(machines) ? machines : []) {
+    const rows = getOperatorDisplayRows(machine);
+    const pairs = rows.length
+      ? rows.map((row) => ({
+          style: resolveMachineStyleName(machine, row),
+          prosesId: resolveMachineProsesId(machine, row),
+        }))
+      : [
+          {
+            style: resolveMachineStyleName(machine),
+            prosesId: resolveMachineProsesId(machine),
+          },
+        ];
+
+    for (const pair of pairs) {
+      const style = String(pair.style || "").trim();
+      const prosesId = String(pair.prosesId || "").trim();
+      if (!style || !prosesId) continue;
+
+      const styleKey = style.toLowerCase();
+      if (!prosesByStyle.has(styleKey)) {
+        prosesByStyle.set(styleKey, {
+          style,
+          prosesIds: new Set(),
+        });
+      }
+      prosesByStyle.get(styleKey).prosesIds.add(prosesId);
+    }
+  }
+
+  const seqMap = new Map();
+  for (const group of prosesByStyle.values()) {
+    const sorted = [...group.prosesIds].sort((a, b) =>
+      a.localeCompare(b, "id", { sensitivity: "base", numeric: true })
+    );
+    sorted.forEach((prosesId, index) => {
+      const key = `${group.style.toLowerCase()}|${prosesId.toLowerCase()}`;
+      seqMap.set(key, index + 1);
+    });
+  }
+
+  return seqMap;
+}
+
+export function getProsesSeqFor(style, prosesId, seqMap) {
+  const styleText = String(style || "").trim();
+  const prosesText = String(prosesId || "").trim();
+  if (!styleText || !prosesText || !seqMap) return 1;
+  const key = `${styleText.toLowerCase()}|${prosesText.toLowerCase()}`;
+  return Number(seqMap.get(key) || 1);
+}
+
 export function formatMachineIdLines(machineId) {
   const text = String(machineId || "").trim();
   if (!text) return ["-"];

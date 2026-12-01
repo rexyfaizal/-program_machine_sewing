@@ -28,6 +28,7 @@ func scanMachineOperatorSession(s rowScanner) (models.MachineOperatorSession, er
 		&item.OperatorNIK,
 		&item.OperatorName,
 		&item.BranchDetail,
+		&item.WoNo,
 		&item.ProcessName,
 		&item.StyleName,
 		&item.LoginTime,
@@ -47,6 +48,7 @@ func normalizeOperatorInput(input models.MachineOperatorLoginRequest) models.Mac
 	input.OperatorNIK = strings.TrimSpace(input.OperatorNIK)
 	input.OperatorName = strings.TrimSpace(input.OperatorName)
 	input.BranchDetail = strings.TrimSpace(input.BranchDetail)
+	input.WoNo = strings.TrimSpace(input.WoNo)
 	input.ProcessName = strings.TrimSpace(input.ProcessName)
 	input.StyleName = strings.TrimSpace(input.StyleName)
 
@@ -106,6 +108,7 @@ func getMachineOperatorSessionByIDTx(ctx context.Context, tx *sql.Tx, id int64) 
 			ISNULL(operator_nik, '') AS operator_nik,
 			ISNULL(operator_name, '') AS operator_name,
 			ISNULL(branchdetail, '') AS branchdetail,
+			ISNULL(wo_no, '') AS wo_no,
 			ISNULL(process_name, '') AS process_name,
 			ISNULL(style_name, '') AS style_name,
 			ISNULL(CONVERT(VARCHAR(19), login_time, 120), '') AS login_time,
@@ -136,6 +139,7 @@ func GetActiveMachineOperatorByTx(ctx context.Context, tx *sql.Tx, uuid string) 
 			ISNULL(operator_nik, '') AS operator_nik,
 			ISNULL(operator_name, '') AS operator_name,
 			ISNULL(branchdetail, '') AS branchdetail,
+			ISNULL(wo_no, '') AS wo_no,
 			ISNULL(process_name, '') AS process_name,
 			ISNULL(style_name, '') AS style_name,
 			ISNULL(CONVERT(VARCHAR(19), login_time, 120), '') AS login_time,

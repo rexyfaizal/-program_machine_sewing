@@ -1,9 +1,14 @@
 import { computed, ref, watch } from "vue";
 import {
+  buildProsesSeqByStyleMap,
   downTimeSec,
+  formatCompositeProsesId,
   getDisplayMachineName,
   getOperatorDisplayRows,
   getOperatorNoteItems,
+  getProsesSeqFor,
+  resolveMachineProsesId,
+  resolveMachineStyleName,
 } from "../utils/machineTableFormat";
 import { parseLocationParts } from "../utils/gm3Shift";
 
@@ -54,10 +59,21 @@ function sortValue(machine, key, index) {
       return index;
     case "prosesId": {
       const op = firstOperator(machine);
-      return String(op?.prosesId || machine?.operatorProsesId || "").trim();
+      const style = resolveMachineStyleName(machine, op);
+      const prosesId = resolveMachineProsesId(machine, op);
+      const seq = Number(machine?.__prosesSeq || 1);
+      return formatCompositeProsesId(style, prosesId, seq);
     }
+    case "machineId":
+      return String(machine?.machineId || "").trim();
+    case "mikaId":
+      return String(machine?.mikaId || "").trim();
     case "processName":
       return String(getDisplayMachineName(machine) || "").trim();
+    case "wo":
+      return String(
+        machine?.wo || machine?.operatorWoNo || machine?.workOrder || ""
+      ).trim();
     case "style":
       return String(machine?.operatorStyleName || "").trim();
     case "branch":
@@ -66,10 +82,6 @@ function sortValue(machine, key, index) {
       return String(locationLabel(machine) || "").trim();
     case "spvId":
       return String(machine?.spvId || machine?.spvNik || "").trim();
-    case "machineId":
-      return String(machine?.machineId || "").trim();
-    case "mikaId":
-      return String(machine?.mikaId || "").trim();
     case "nik": {
       const op = firstOperator(machine);
       return String(op?.nik || "").trim();
@@ -134,12 +146,32 @@ export function useMachineTable(props) {
     return Math.min(startIndex.value + props.pageSize, totalRows.value);
   });
 
+  const prosesSeqMap = computed(() =>
+    buildProsesSeqByStyleMap(props.machines || [])
+  );
+
   const sortedMachines = computed(() => {
     const key = sortKey.value;
     const dir = sortDir.value === "asc" ? 1 : -1;
+    const seqMap = prosesSeqMap.value;
+
+    function withProsesSeq(machine) {
+      const op = firstOperator(machine);
+      const style = resolveMachineStyleName(machine, op);
+      const prosesId = resolveMachineProsesId(machine, op);
+      const seq = getProsesSeqFor(style, prosesId, seqMap);
+      return {
+        ...machine,
+        __prosesSeq: seq,
+        __prosesDisplayId: formatCompositeProsesId(style, prosesId, seq),
+      };
+    }
 
     // Nomor tetap dari ranking default (Utilisasi ↓), ikut pindah saat kolom lain di-sort.
-    const baseRanked = props.machines.map((machine, index) => ({ machine, index }));
+    const baseRanked = props.machines.map((machine, index) => ({
+      machine: withProsesSeq(machine),
+      index,
+    }));
     baseRanked.sort((a, b) => {
       const cmp = compareValues(
         sortValue(a.machine, "productivity", a.index),

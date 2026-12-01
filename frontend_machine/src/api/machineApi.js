@@ -577,20 +577,39 @@ export async function deleteProcessStyle(id) {
   return await readResponse(res);
 }
 
-export async function searchStyles(query) {
+export async function searchWos(query = "") {
   const q = String(query || "").trim();
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
 
-  if (!q) return [];
+  const queryText = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`/api/process-style/wos${queryText}`);
+  const data = await readResponse(res);
+  const list = normalizeList(data);
+  return list
+    .map((item) => String(item?.woNo || item?.wo_no || item || "").trim())
+    .filter(Boolean);
+}
 
-  const res = await fetch(`/api/process-style/styles?q=${encodeURIComponent(q)}`);
+export async function searchStyles(query, woNo = "") {
+  const q = String(query || "").trim();
+  const wo = String(woNo || "").trim();
+
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (wo) params.set("wo", wo);
+
+  // Tanpa WO: izinkan search umum (Master IE). Operator sebaiknya kirim WO.
+  const res = await fetch(`/api/process-style/styles?${params.toString()}`);
   const data = await readResponse(res);
 
   return normalizeList(data);
 }
 
-export async function searchProcessesByStyle(style, query = "") {
+export async function searchProcessesByStyle(style, query = "", woNo = "") {
   const s = String(style || "").trim();
   const q = String(query || "").trim();
+  const wo = String(woNo || "").trim();
 
   if (!s) return [];
 
@@ -599,6 +618,9 @@ export async function searchProcessesByStyle(style, query = "") {
 
   if (q) {
     params.set("q", q);
+  }
+  if (wo) {
+    params.set("wo", wo);
   }
 
   const res = await fetch(`/api/process-style/processes?${params.toString()}`);

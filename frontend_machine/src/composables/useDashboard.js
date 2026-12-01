@@ -554,6 +554,10 @@ export function useDashboard() {
       getVal(row, "styleName", "StyleName", "style_name") || ""
     ).trim();
 
+    const woNo = String(
+      getVal(row, "woNo", "WoNo", "wo_no", "wo", "WO") || ""
+    ).trim();
+
     const prosesId = String(
       getVal(row, "prosesId", "ProsesId", "proses_id", "ProsesID") || ""
     ).trim();
@@ -663,6 +667,7 @@ export function useDashboard() {
       ).trim(),
       processName,
       styleName,
+      woNo,
       prosesId,
       loginTime,
       logoutTime,
@@ -824,6 +829,7 @@ export function useDashboard() {
       subText: item.operatorSubText || "",
       processName: item.processName || "",
       styleName: item.styleName || "",
+      woNo: item.woNo || "",
       prosesId: item.prosesId || "",
       status: item.status || "",
       note: resolveNoteTextForShift(item, window),
@@ -945,6 +951,9 @@ export function useDashboard() {
       const resolvedStyleName =
         String(operator?.styleName || "").trim() ||
         String(lastProcessSession?.styleName || "").trim();
+      const resolvedWoNo =
+        String(operator?.woNo || "").trim() ||
+        String(lastProcessSession?.woNo || "").trim();
       const resolvedProsesId =
         String(operator?.prosesId || "").trim() ||
         String(lastProcessSession?.prosesId || "").trim();
@@ -1105,6 +1114,8 @@ export function useDashboard() {
         operatorLabel: operator?.operatorLabel || "",
         operatorProcessName: operatorProcessName || lastProcessName,
         operatorStyleName: resolvedStyleName,
+        wo: resolvedWoNo,
+        operatorWoNo: resolvedWoNo,
         operatorProsesId: resolvedProsesId,
         operatorLoginTime: operator?.loginTime || "",
         operatorLogoutTime: operator?.logoutTime || "",
@@ -1165,6 +1176,10 @@ export function useDashboard() {
           return { ...item, displayMachineName: "-" };
         }
 
+        const woNo =
+          String(item?.wo || item?.operatorWoNo || "").trim() ||
+          String(last?.woNo || last?.wo_no || "").trim();
+
         return {
           ...item,
           displayMachineName: processName,
@@ -1172,6 +1187,8 @@ export function useDashboard() {
           operatorStyleName:
             String(item?.operatorStyleName || "").trim() ||
             String(last?.styleName || "").trim(),
+          wo: woNo,
+          operatorWoNo: woNo,
           operatorProsesId:
             String(item?.operatorProsesId || "").trim() ||
             String(last?.prosesId || "").trim(),
@@ -1215,6 +1232,7 @@ export function useDashboard() {
           subText: String(operatorRow.usageText || "").trim(),
           processName: String(operatorRow.processName || "").trim(),
           styleName: String(operatorRow.styleName || "").trim(),
+          woNo: String(operatorRow.woNo || operatorRow.wo || "").trim(),
           status: "",
           note: String(operatorRow.note || "").trim(),
           noteItems: [],
@@ -1232,6 +1250,14 @@ export function useDashboard() {
       ).trim();
       const displayMachineName =
         primaryProcessName || lastProcessName || "-";
+      const resolvedWoNo =
+        String(primary?.woNo || primary?.wo || "").trim() ||
+        String(
+          [...operatorRows]
+            .reverse()
+            .map((row) => String(row?.woNo || row?.wo || "").trim())
+            .find(Boolean) || ""
+        ).trim();
       const operatorNotes = operatorRows
         .map((operatorRow) => String(operatorRow.note || "").trim())
         .filter(Boolean)
@@ -1298,6 +1324,8 @@ export function useDashboard() {
         operatorStyleName:
           String(primary?.styleName || "").trim() ||
           String(item.styleName || "").trim(),
+        wo: resolvedWoNo,
+        operatorWoNo: resolvedWoNo,
         operatorProsesId: String(primary?.prosesId || "").trim(),
         operatorLoginTime: primary?.loginTime || "",
         operatorLogoutTime: primary?.logoutTime || "",

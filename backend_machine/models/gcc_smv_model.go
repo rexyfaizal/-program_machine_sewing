@@ -24,6 +24,7 @@ type GccSmvSyncResponse struct {
 }
 
 type GccSmvFlatRow struct {
+	WoNo       string  `json:"woNo"`
 	HeaderID   int64   `json:"headerId"`
 	Tanggal    string  `json:"tanggal"`
 	Buyer      string  `json:"buyer"`

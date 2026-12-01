@@ -18,6 +18,13 @@ defineProps({
     required: true,
   },
 
+  woOptions: {
+    type: Array,
+    default: () => [],
+  },
+  woSearching: Boolean,
+  showWoOptions: Boolean,
+
   styleOptions: {
     type: Array,
     default: () => [],
@@ -38,6 +45,11 @@ const operatorNik = defineModel("operatorNik", {
   default: "",
 });
 
+const woNo = defineModel("woNo", {
+  type: String,
+  default: "",
+});
+
 const processName = defineModel("processName", {
   type: String,
   default: "",
@@ -53,6 +65,11 @@ const emit = defineEmits([
   "focus-employee",
   "blur-employee",
   "select-employee",
+
+  "input-wo",
+  "focus-wo",
+  "blur-wo",
+  "select-wo",
 
   "input-style",
   "focus-style",
@@ -101,6 +118,11 @@ function onSuggestTouchMove(event) {
 function pickEmployee(emp) {
   if (touchMoved) return;
   emitOnce("select-employee", emp, `${emp?.nik || ""}-${emp?.name || ""}`);
+}
+
+function pickWo(item) {
+  if (touchMoved) return;
+  emitOnce("select-wo", item, `${item || ""}`);
 }
 
 function pickStyle(item) {
@@ -178,15 +200,55 @@ function pickProcess(item) {
     </label>
 
     <label class="field">
+      <span>WO</span>
+
+      <div class="suggest-wrap">
+        <input
+          v-model="woNo"
+          type="text"
+          placeholder="Ketik / pilih WO terlebih dahulu"
+          autocomplete="off"
+          enterkeyhint="done"
+          @input="emit('input-wo')"
+          @focus="emit('focus-wo')"
+          @blur="emit('blur-wo')"
+        />
+
+        <div
+          v-if="showWoOptions && (woSearching || woOptions.length)"
+          class="suggest-box"
+        >
+          <div v-if="woSearching" class="suggest-loading">
+            Mencari WO...
+          </div>
+
+          <button
+            v-for="item in woOptions"
+            :key="`wo-${item}`"
+            type="button"
+            class="suggest-item style-only"
+            @touchstart="onSuggestTouchStart"
+            @touchmove="onSuggestTouchMove"
+            @mousedown.prevent
+            @click.prevent.stop="pickWo(item)"
+          >
+            <strong>{{ item }}</strong>
+          </button>
+        </div>
+      </div>
+    </label>
+
+    <label class="field">
       <span>Style</span>
 
       <div class="suggest-wrap">
         <input
           v-model="styleName"
           type="text"
-          placeholder="Ketik style, contoh: 1101482"
+          placeholder="Pilih style sesuai WO"
           autocomplete="off"
           enterkeyhint="done"
+          :disabled="!woNo"
           @input="emit('input-style')"
           @focus="emit('focus-style')"
           @blur="emit('blur-style')"
@@ -226,7 +288,7 @@ function pickProcess(item) {
           placeholder="Pilih proses sesuai style"
           autocomplete="off"
           enterkeyhint="done"
-          :disabled="!styleName"
+          :disabled="!woNo || !styleName"
           @input="emit('input-process')"
           @focus="emit('focus-process')"
           @blur="emit('blur-process')"

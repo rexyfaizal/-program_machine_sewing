@@ -62,10 +62,39 @@ func (h *Handler) ProcessStyleStyles(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	woNo := strings.TrimSpace(r.URL.Query().Get("wo"))
 
-	data, err := h.Repo.GetProcessStyleStyles(ctx, q)
+	data, err := h.Repo.GetProcessStyleStyles(ctx, q, woNo)
 	if err != nil {
 		http.Error(w, "Gagal ambil data style: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	writeJSON(w, data)
+}
+
+// ProcessStyleWos godoc
+// @Summary Cari daftar WO
+// @Description Mengambil daftar WO dari cache lokal gcc_smv_process (hasil sync API WO)
+// @Tags Process Style
+// @Produce json
+// @Param q query string false "Keyword WO"
+// @Success 200 {array} string
+// @Failure 500 {string} string
+// @Router /process-style/wos [get]
+func (h *Handler) ProcessStyleWos(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method tidak diizinkan", http.StatusMethodNotAllowed)
+		return
+	}
+
+	ctx, cancel := contextWithTimeout(r, 30*time.Second)
+	defer cancel()
+
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	data, err := h.Repo.GetGccSmvWos(ctx, q)
+	if err != nil {
+		http.Error(w, "Gagal ambil data WO: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -94,13 +123,14 @@ func (h *Handler) ProcessStyleProcesses(w http.ResponseWriter, r *http.Request) 
 
 	style := strings.TrimSpace(r.URL.Query().Get("style"))
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	woNo := strings.TrimSpace(r.URL.Query().Get("wo"))
 
 	if style == "" {
 		http.Error(w, "style wajib diisi", http.StatusBadRequest)
 		return
 	}
 
-	data, err := h.Repo.GetProcessStyleProcesses(ctx, style, q)
+	data, err := h.Repo.GetProcessStyleProcesses(ctx, style, q, woNo)
 	if err != nil {
 		http.Error(w, "Gagal ambil data proses style: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -391,13 +421,19 @@ func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Sync penuh: banyak halaman GCC + upsert DB (bisa puluhan menit).
+	// Sync by WO list (GCC_WO_NOS) via API smv-detail-proses-wo.
 	ctx, cancel := contextWithTimeout(r, 45*time.Minute)
 	defer cancel()
 
-	rows, meta, headersFetched, err := utils.FetchAllGccSmvFlatRows(ctx)
+	woNos := utils.GccWoNosFromEnv()
+	if len(woNos) == 0 {
+		http.Error(w, "GCC_WO_NOS kosong di env — isi daftar WO aktif", http.StatusBadRequest)
+		return
+	}
+
+	rows, meta, batchesFetched, err := utils.FetchAllGccSmvFlatRows(ctx)
 	if err != nil {
-		http.Error(w, "Gagal ambil data GCC: "+err.Error(), http.StatusBadGateway)
+		http.Error(w, "Gagal ambil data GCC WO: "+err.Error(), http.StatusBadGateway)
 		return
 	}
 
@@ -408,25 +444,19 @@ func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
 	}
 
 	msg := fmt.Sprintf(
-		"Sinkron incremental selesai. Baru: %d, update: %d, dihapus: %d.",
+		"Sinkron API WO selesai (%d WO, %d batch). Baru: %d, update: %d, dihapus: %d.",
+		len(woNos),
+		batchesFetched,
 		stats.Inserted,
 		stats.Updated,
 		stats.Deleted,
 	)
-	if dateFilter := utils.GccSmvDateValue(); dateFilter != "" {
-		msg = fmt.Sprintf(
-			"Sinkron filter date=%s selesai. Baru: %d, update: %d (orphan tidak dihapus).",
-			dateFilter,
-			stats.Inserted,
-			stats.Updated,
-		)
-	}
 
 	writeJSON(w, models.GccSmvSyncResponse{
 		Status:         "ok",
 		Message:        msg,
-		PagesFetched:   meta.CurrentPage,
-		HeadersFetched: headersFetched,
+		PagesFetched:   batchesFetched,
+		HeadersFetched: meta.To,
 		TotalHeaders:   meta.Total,
 		RowsPrepared:   len(rows),
 		StylesInserted: stats.Inserted,

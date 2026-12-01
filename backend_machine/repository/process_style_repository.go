@@ -17,9 +17,14 @@ func (r *Repository) EnsureProcessStylePairExists(
 	tx *sql.Tx,
 	styleName string,
 	processName string,
+	woNo ...string,
 ) error {
 	styleName = strings.TrimSpace(styleName)
 	processName = strings.TrimSpace(processName)
+	wo := ""
+	if len(woNo) > 0 {
+		wo = strings.TrimSpace(woNo[0])
+	}
 
 	if styleName == "" {
 		return fmt.Errorf("style wajib diisi")
@@ -32,7 +37,8 @@ func (r *Repository) EnsureProcessStylePairExists(
 		SELECT TOP 1 [id]
 		FROM dbo.gcc_smv_process
 		WHERE LOWER(LTRIM(RTRIM(style))) = LOWER(LTRIM(RTRIM(@style)))
-		  AND LOWER(LTRIM(RTRIM(nama_proses))) = LOWER(LTRIM(RTRIM(@proses)));
+		  AND LOWER(LTRIM(RTRIM(nama_proses))) = LOWER(LTRIM(RTRIM(@proses)))
+		  AND (@wo = '' OR LOWER(LTRIM(RTRIM(wo_no))) = LOWER(LTRIM(RTRIM(@wo))));
 	`
 
 	var id int64
@@ -44,6 +50,7 @@ func (r *Repository) EnsureProcessStylePairExists(
 			query,
 			sql.Named("style", styleName),
 			sql.Named("proses", processName),
+			sql.Named("wo", wo),
 		).Scan(&id)
 	} else {
 		err = r.DB.QueryRowContext(
@@ -51,14 +58,16 @@ func (r *Repository) EnsureProcessStylePairExists(
 			query,
 			sql.Named("style", styleName),
 			sql.Named("proses", processName),
+			sql.Named("wo", wo),
 		).Scan(&id)
 	}
 
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return fmt.Errorf(
-				"%w: style=%s proses=%s",
+				"%w: wo=%s style=%s proses=%s",
 				ErrProcessStylePairNotFound,
+				wo,
 				styleName,
 				processName,
 			)
@@ -69,17 +78,25 @@ func (r *Repository) EnsureProcessStylePairExists(
 	return nil
 }
 
-func (r *Repository) GetProcessStyleStyles(ctx context.Context, q string) ([]models.ProcessStyleItem, error) {
+func (r *Repository) GetProcessStyleStyles(ctx context.Context, q string, woNo string) ([]models.ProcessStyleItem, error) {
 	q = strings.TrimSpace(q)
+	woNo = strings.TrimSpace(woNo)
 
 	query := `
 		SELECT DISTINCT style AS styleName
 		FROM dbo.gcc_smv_process
-		WHERE (@q = '' OR style LIKE '%' + @q + '%')
+		WHERE
+			(@wo = '' OR LOWER(LTRIM(RTRIM(wo_no))) = LOWER(LTRIM(RTRIM(@wo))))
+			AND (@q = '' OR style LIKE '%' + @q + '%')
 		ORDER BY style;
 	`
 
-	rows, err := r.DB.QueryContext(ctx, query, sql.Named("q", q))
+	rows, err := r.DB.QueryContext(
+		ctx,
+		query,
+		sql.Named("q", q),
+		sql.Named("wo", woNo),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +115,10 @@ func (r *Repository) GetProcessStyleStyles(ctx context.Context, q string) ([]mod
 	return data, rows.Err()
 }
 
-func (r *Repository) GetProcessStyleProcesses(ctx context.Context, style string, q string) ([]models.ProcessStyleProcess, error) {
+func (r *Repository) GetProcessStyleProcesses(ctx context.Context, style string, q string, woNo string) ([]models.ProcessStyleProcess, error) {
 	style = strings.TrimSpace(style)
 	q = strings.TrimSpace(q)
+	woNo = strings.TrimSpace(woNo)
 
 	query := `
 		SELECT
@@ -110,6 +128,7 @@ func (r *Repository) GetProcessStyleProcesses(ctx context.Context, style string,
 		FROM dbo.gcc_smv_process
 		WHERE
 			style = @style
+			AND (@wo = '' OR LOWER(LTRIM(RTRIM(wo_no))) = LOWER(LTRIM(RTRIM(@wo))))
 			AND (@q = '' OR nama_proses LIKE '%' + @q + '%')
 		ORDER BY
 			nama_proses, id;
@@ -120,6 +139,7 @@ func (r *Repository) GetProcessStyleProcesses(ctx context.Context, style string,
 		query,
 		sql.Named("style", style),
 		sql.Named("q", q),
+		sql.Named("wo", woNo),
 	)
 	if err != nil {
 		return nil, err

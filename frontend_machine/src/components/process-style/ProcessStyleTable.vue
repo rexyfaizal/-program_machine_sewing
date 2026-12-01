@@ -121,6 +121,7 @@ function formatSmv(value) {
         <thead>
           <tr>
             <th>No</th>
+            <th>WO</th>
             <th>Tanggal</th>
             <th>Buyer</th>
             <th>Style</th>
@@ -136,20 +137,23 @@ function formatSmv(value) {
 
         <tbody>
           <tr v-if="!props.rows.length">
-            <td colspan="11" class="empty">
+            <td colspan="12" class="empty">
               {{
                 props.keyword
                   ? "Tidak ketemu. Coba kata kunci lain atau Sinkron ulang."
-                  : "Cache kosong. Klik Sinkron GCC → Tabel Lokal dulu."
+                  : "Cache kosong. Klik Sinkron GCC WO → Tabel Lokal dulu."
               }}
             </td>
           </tr>
 
           <tr
             v-for="(row, index) in props.rows"
-            :key="`${row.headerId}-${row.style}-${row.namaProses}-${index}`"
+            :key="`${row.woNo}-${row.headerId}-${row.style}-${row.namaProses}-${index}`"
           >
             <td>{{ index + 1 }}</td>
+            <td>
+              <strong>{{ row.woNo || "-" }}</strong>
+            </td>
             <td>{{ row.tanggal || "-" }}</td>
             <td>{{ row.buyer || "-" }}</td>
             <td>

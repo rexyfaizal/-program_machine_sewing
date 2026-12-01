@@ -7,6 +7,7 @@ import {
   getProductivity,
   loginMachineOperator,
   searchEmployees,
+  searchWos,
   searchStyles,
   searchProcessesByStyle,
   startMachineOperatorLossEvent,
@@ -33,6 +34,12 @@ export function useOperatorMachinePage(uuidSource) {
   const employeeSearching = ref(false);
   const showEmployeeOptions = ref(false);
 
+  const woNo = ref("");
+  const woSelectedFromList = ref(false);
+  const woOptions = ref([]);
+  const woSearching = ref(false);
+  const showWoOptions = ref(false);
+
   const processName = ref("");
   const styleName = ref("");
   const styleSelectedFromList = ref(false);
@@ -54,8 +61,10 @@ export function useOperatorMachinePage(uuidSource) {
   const lossTick = ref(Date.now());
 
   let employeeSearchTimer = null;
+  let woSearchTimer = null;
   let styleSearchTimer = null;
   let processSearchTimer = null;
+  let woSearchSeq = 0;
 
   let employeeSearchSeq = 0;
   let styleSearchSeq = 0;
@@ -243,6 +252,7 @@ export function useOperatorMachinePage(uuidSource) {
         getVal(row, "operatorName", "OperatorName", "operator_name") || ""
       ),
       branchdetail: String(getVal(row, "branchdetail", "BranchDetail") || ""),
+      woNo: String(getVal(row, "woNo", "WoNo", "wo_no") || ""),
       processName: String(
         getVal(row, "processName", "ProcessName", "process_name") || ""
       ),
@@ -600,6 +610,11 @@ export function useOperatorMachinePage(uuidSource) {
     employeeOptions.value = [];
     showEmployeeOptions.value = false;
 
+    woNo.value = "";
+    woSelectedFromList.value = false;
+    woOptions.value = [];
+    showWoOptions.value = false;
+
     styleName.value = "";
     processName.value = "";
     styleSelectedFromList.value = false;
@@ -610,12 +625,98 @@ export function useOperatorMachinePage(uuidSource) {
     showProcessOptions.value = false;
   }
 
+  function clearStyleAndProcess() {
+    styleName.value = "";
+    processName.value = "";
+    styleSelectedFromList.value = false;
+    processSelectedFromList.value = false;
+    styleOptions.value = [];
+    processOptions.value = [];
+    showStyleOptions.value = false;
+    showProcessOptions.value = false;
+  }
+
+  function handleWoInput() {
+    successMessage.value = "";
+    errorMessage.value = "";
+
+    woSelectedFromList.value = false;
+    clearStyleAndProcess();
+    showWoOptions.value = true;
+
+    if (woSearchTimer) clearTimeout(woSearchTimer);
+    woSearchTimer = setTimeout(() => {
+      searchWoSuggestion();
+    }, 250);
+  }
+
+  async function searchWoSuggestion() {
+    const q = String(woNo.value || "").trim();
+    const requestSeq = ++woSearchSeq;
+    woOptions.value = [];
+    woSearching.value = true;
+
+    try {
+      const rows = await searchWos(q);
+      if (requestSeq !== woSearchSeq) return;
+
+      const options = rows.slice(0, 15);
+      const exact = options.find(
+        (item) => normalizeText(item) === normalizeText(q)
+      );
+      if (exact) {
+        selectWo(exact);
+        return;
+      }
+
+      woOptions.value = options;
+      showWoOptions.value = true;
+    } catch (err) {
+      if (requestSeq === woSearchSeq) {
+        errorMessage.value = `Gagal cari WO: ${err.message}`;
+      }
+    } finally {
+      if (requestSeq === woSearchSeq) {
+        woSearching.value = false;
+      }
+    }
+  }
+
+  function openWoOptions() {
+    if (woOptions.value.length) {
+      showWoOptions.value = true;
+      return;
+    }
+    searchWoSuggestion();
+  }
+
+  function selectWo(item) {
+    if (woSearchTimer) clearTimeout(woSearchTimer);
+    woSearchSeq++;
+
+    woNo.value = String(item || "").trim();
+    woSelectedFromList.value = true;
+    woOptions.value = [];
+    showWoOptions.value = false;
+    clearStyleAndProcess();
+    showStyleOptions.value = true;
+    searchStyleSuggestion();
+  }
+
+  function hideWoSuggestionDelay() {
+    setTimeout(() => {
+      showWoOptions.value = false;
+    }, 220);
+  }
+
   function fillLoginFromSession(session) {
     if (!session) return;
 
     operatorNik.value = session.operatorNik || "";
     operatorName.value = session.operatorName || "";
     operatorBranch.value = session.branchdetail || "";
+    woNo.value = session.woNo || woNo.value || "";
+    if (woNo.value) woSelectedFromList.value = true;
     processName.value = session.processName || processName.value || "";
     styleName.value = session.styleName || styleName.value || "";
   }
@@ -929,6 +1030,11 @@ export function useOperatorMachinePage(uuidSource) {
     successMessage.value = "";
     errorMessage.value = "";
 
+    if (!woSelectedFromList.value || !String(woNo.value || "").trim()) {
+      errorMessage.value = "Pilih WO terlebih dahulu.";
+      return;
+    }
+
     styleSelectedFromList.value = false;
     processSelectedFromList.value = false;
     processName.value = "";
@@ -946,11 +1052,12 @@ export function useOperatorMachinePage(uuidSource) {
 
   async function searchStyleSuggestion() {
     const q = String(styleName.value || "").trim();
+    const wo = String(woNo.value || "").trim();
     const requestSeq = ++styleSearchSeq;
 
     styleOptions.value = [];
 
-    if (q.length < 1) {
+    if (!wo) {
       styleSearching.value = false;
       return;
     }
@@ -958,7 +1065,7 @@ export function useOperatorMachinePage(uuidSource) {
     styleSearching.value = true;
 
     try {
-      const rows = await searchStyles(q);
+      const rows = await searchStyles(q, wo);
 
       if (requestSeq !== styleSearchSeq) {
         return;
@@ -973,7 +1080,7 @@ export function useOperatorMachinePage(uuidSource) {
         return normalizeText(item.styleName) === normalizeText(q);
       });
 
-      if (exactStyle) {
+      if (exactStyle && q) {
         selectStyle(exactStyle);
         return;
       }
@@ -992,14 +1099,17 @@ export function useOperatorMachinePage(uuidSource) {
   }
 
   function openStyleOptions() {
+    if (!String(woNo.value || "").trim()) {
+      errorMessage.value = "Pilih WO terlebih dahulu.";
+      return;
+    }
+
     if (styleOptions.value.length) {
       showStyleOptions.value = true;
       return;
     }
 
-    if (String(styleName.value || "").trim()) {
-      searchStyleSuggestion();
-    }
+    searchStyleSuggestion();
   }
 
   function selectStyle(item) {
@@ -1059,7 +1169,11 @@ export function useOperatorMachinePage(uuidSource) {
     processSearching.value = true;
 
     try {
-      const rows = await searchProcessesByStyle(selectedStyle, q);
+      const rows = await searchProcessesByStyle(
+        selectedStyle,
+        q,
+        String(woNo.value || "").trim()
+      );
 
       if (requestSeq !== processSearchSeq) {
         return;
@@ -1140,6 +1254,12 @@ export function useOperatorMachinePage(uuidSource) {
       return;
     }
 
+    if (!woNo.value.trim() || !woSelectedFromList.value) {
+      errorMessage.value =
+        "WO wajib dipilih dari suggestion sesuai data master.";
+      return;
+    }
+
     if (!styleName.value.trim() || !styleSelectedFromList.value) {
       errorMessage.value =
         "Style wajib dipilih dari suggestion sesuai data master.";
@@ -1164,6 +1284,7 @@ export function useOperatorMachinePage(uuidSource) {
         operatorNik: operatorNik.value,
         operatorName: operatorName.value,
         branchdetail: operatorBranch.value,
+        woNo: woNo.value,
         processName: processName.value,
         styleName: styleName.value,
         shiftCode: shift.shiftCode,
@@ -1447,6 +1568,7 @@ export function useOperatorMachinePage(uuidSource) {
 
   onBeforeUnmount(() => {
     if (employeeSearchTimer) clearTimeout(employeeSearchTimer);
+    if (woSearchTimer) clearTimeout(woSearchTimer);
     if (styleSearchTimer) clearTimeout(styleSearchTimer);
     if (processSearchTimer) clearTimeout(processSearchTimer);
 
@@ -1476,8 +1598,13 @@ export function useOperatorMachinePage(uuidSource) {
     employeeSearching,
     showEmployeeOptions,
 
+    woNo,
     processName,
     styleName,
+
+    woOptions,
+    woSearching,
+    showWoOptions,
 
     styleOptions,
     styleSearching,
@@ -1507,6 +1634,11 @@ export function useOperatorMachinePage(uuidSource) {
     handleEmployeeInput,
     selectEmployee,
     hideSuggestionDelay,
+
+    handleWoInput,
+    openWoOptions,
+    selectWo,
+    hideWoSuggestionDelay,
 
     handleStyleInput,
     openStyleOptions,

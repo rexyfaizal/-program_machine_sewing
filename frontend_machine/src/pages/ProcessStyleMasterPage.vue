@@ -155,7 +155,7 @@ async function handleSyncGcc() {
   if (!isAdmin.value || syncing.value) return;
 
   const ok = window.confirm(
-    "Sinkron incremental GCC → gcc_smv_process.\n\n- Data baru: ditambah\n- Data lama: diupdate jika berubah\n- Yang hilang di GCC: dihapus\n\nLanjutkan?"
+    "Sinkron API WO GCC → gcc_smv_process.\n\n- Sumber: GCC_WO_NOS di env\n- Data baru: ditambah\n- Data lama: diupdate jika berubah\n- Yang tidak ada di sync ini: dihapus\n\nLanjutkan?"
   );
   if (!ok) return;
 

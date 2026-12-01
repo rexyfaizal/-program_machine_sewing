@@ -7,6 +7,7 @@ type MachineOperatorLoginRequest struct {
 	OperatorNIK  string `json:"operatorNik"`
 	OperatorName string `json:"operatorName"`
 	BranchDetail string `json:"branchdetail"`
+	WoNo         string `json:"woNo"`
 	ProcessName  string `json:"processName"`
 	StyleName    string `json:"styleName"`
 }
@@ -20,6 +21,7 @@ type MachineOperatorSession struct {
 	OperatorNIK  string `json:"operatorNik"`
 	OperatorName string `json:"operatorName"`
 	BranchDetail string `json:"branchdetail"`
+	WoNo         string `json:"woNo,omitempty"`
 	ProcessName  string `json:"processName"`
 	StyleName    string `json:"styleName"`
 	ProsesID     string `json:"prosesId,omitempty"`
@@ -103,6 +105,7 @@ type MachineOperatorActiveResponse struct {
 
 type MachineOperatorLastProcess struct {
 	UUID        string `json:"uuid"`
+	WoNo        string `json:"woNo,omitempty"`
 	ProcessName string `json:"processName"`
 	StyleName   string `json:"styleName"`
 	ProsesID    string `json:"prosesId,omitempty"`

@@ -1,17 +1,18 @@
 /** Definisi kolom tabel dashboard — dipakai picker hide/show. */
 export const MACHINE_TABLE_COLUMN_DEFS = [
   { key: "no", label: "No", locked: true },
-  { key: "prosesId", label: "Proses ID" },
-  { key: "processName", label: "Process Name" },
-  { key: "style", label: "Style" },
-  { key: "branch", label: "Branch" },
-  { key: "location", label: "Line" },
-  { key: "spvId", label: "SPV_ID" },
   { key: "machineId", label: "Machine ID" },
   { key: "mikaId", label: "Mika ID" },
-  { key: "nik", label: "Operator_ID" },
+  { key: "prosesId", label: "Process Id" },
+  { key: "processName", label: "Process Name" },
+  { key: "wo", label: "WO" },
+  { key: "style", label: "Style" },
+  { key: "branch", label: "Factory" },
+  { key: "location", label: "Line" },
+  { key: "spvId", label: "Spv Id" },
+  { key: "nik", label: "Operator Id" },
   { key: "namaOperator", label: "Nama Operator" },
-  { key: "operatorNote", label: "Operator Note" },
+  { key: "operatorNote", label: "Note" },
   { key: "productivity", label: "Utilisasi Mesin" },
   { key: "status", label: "Status" },
   { key: "runtime", label: "Power On Duration" },
@@ -25,7 +26,7 @@ export const MACHINE_TABLE_COLUMN_DEFS = [
 ];
 
 export const MACHINE_TABLE_COLUMNS_STORAGE_KEY =
-  "sewing.dashboard.tableColumns.v1";
+  "sewing.dashboard.tableColumns.v2";
 
 export function buildDefaultColumnVisibility() {
   const map = {};
@@ -85,14 +86,15 @@ export function listTableColumnKeys(showActions = false) {
   if (showActions) {
     return [
       "no",
+      "machineId",
+      "mikaId",
       "prosesId",
       "processName",
+      "wo",
       "style",
       "branch",
       "location",
       "spvId",
-      "machineId",
-      "mikaId",
       "nik",
       "namaOperator",
       "operatorNote",
@@ -111,14 +113,15 @@ export function listTableColumnKeys(showActions = false) {
 
   return [
     "no",
+    "machineId",
+    "mikaId",
     "prosesId",
     "processName",
+    "wo",
     "style",
     "branch",
     "location",
     "spvId",
-    "machineId",
-    "mikaId",
     "nik",
     "namaOperator",
     "operatorNote",

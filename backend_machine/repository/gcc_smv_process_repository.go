@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"backend_machine/models"
-	"backend_machine/utils"
 )
 
 const gccSmvInsertBatchSize = 80
@@ -21,11 +20,15 @@ type GccSmvUpsertStats struct {
 }
 
 func (r *Repository) EnsureGccSmvProcessSchema(ctx context.Context) error {
-	query := `
+	// SQL Server compile 1 batch sekaligus: ADD kolom + UPDATE/INDEX kolom baru
+	// di batch yang sama sering gagal "Invalid column name". Pisah per langkah.
+	steps := []string{
+		`
 IF OBJECT_ID(N'dbo.gcc_smv_process', N'U') IS NULL
 BEGIN
 	CREATE TABLE dbo.gcc_smv_process (
 		id BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_gcc_smv_process PRIMARY KEY,
+		wo_no NVARCHAR(50) NOT NULL,
 		header_id BIGINT NULL,
 		tanggal NVARCHAR(20) NULL,
 		buyer NVARCHAR(200) NULL,
@@ -43,18 +46,93 @@ BEGIN
 	CREATE INDEX IX_gcc_smv_process_style
 		ON dbo.gcc_smv_process (style);
 
-	CREATE UNIQUE INDEX UX_gcc_smv_process_style_proses
-		ON dbo.gcc_smv_process (style, nama_proses);
-END
+	CREATE INDEX IX_gcc_smv_process_wo_no
+		ON dbo.gcc_smv_process (wo_no);
 
+	CREATE UNIQUE INDEX UX_gcc_smv_process_wo_style_proses
+		ON dbo.gcc_smv_process (wo_no, style, nama_proses);
+END
+`,
+		`
 IF OBJECT_ID(N'dbo.gcc_smv_process', N'U') IS NOT NULL
    AND COL_LENGTH('dbo.gcc_smv_process', 'proses_id') IS NULL
 BEGIN
 	ALTER TABLE dbo.gcc_smv_process ADD proses_id NVARCHAR(50) NULL;
 END
-`
-	_, err := r.DB.ExecContext(ctx, query)
-	return err
+`,
+		`
+IF OBJECT_ID(N'dbo.gcc_smv_process', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.gcc_smv_process', 'wo_no') IS NULL
+BEGIN
+	ALTER TABLE dbo.gcc_smv_process ADD wo_no NVARCHAR(50) NULL;
+END
+`,
+		`
+IF OBJECT_ID(N'dbo.gcc_smv_process', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.gcc_smv_process', 'wo_no') IS NOT NULL
+BEGIN
+	-- Cutover API WO: cache lama tanpa WO diganti penuh saat sync berikutnya.
+	DELETE FROM dbo.gcc_smv_process WHERE LTRIM(RTRIM(ISNULL(wo_no, N''))) = N'';
+	UPDATE dbo.gcc_smv_process SET wo_no = N'' WHERE wo_no IS NULL;
+END
+`,
+		`
+IF OBJECT_ID(N'dbo.gcc_smv_process', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.gcc_smv_process', 'wo_no') IS NOT NULL
+   AND EXISTS (
+	SELECT 1
+	FROM sys.columns
+	WHERE object_id = OBJECT_ID(N'dbo.gcc_smv_process')
+	  AND name = N'wo_no'
+	  AND is_nullable = 1
+)
+BEGIN
+	ALTER TABLE dbo.gcc_smv_process ALTER COLUMN wo_no NVARCHAR(50) NOT NULL;
+END
+`,
+		`
+IF EXISTS (
+	SELECT 1 FROM sys.indexes
+	WHERE name = N'UX_gcc_smv_process_style_proses'
+	  AND object_id = OBJECT_ID(N'dbo.gcc_smv_process')
+)
+BEGIN
+	DROP INDEX UX_gcc_smv_process_style_proses ON dbo.gcc_smv_process;
+END
+`,
+		`
+IF OBJECT_ID(N'dbo.gcc_smv_process', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.gcc_smv_process', 'wo_no') IS NOT NULL
+   AND NOT EXISTS (
+	SELECT 1 FROM sys.indexes
+	WHERE name = N'UX_gcc_smv_process_wo_style_proses'
+	  AND object_id = OBJECT_ID(N'dbo.gcc_smv_process')
+)
+BEGIN
+	CREATE UNIQUE INDEX UX_gcc_smv_process_wo_style_proses
+		ON dbo.gcc_smv_process (wo_no, style, nama_proses);
+END
+`,
+		`
+IF OBJECT_ID(N'dbo.gcc_smv_process', N'U') IS NOT NULL
+   AND COL_LENGTH('dbo.gcc_smv_process', 'wo_no') IS NOT NULL
+   AND NOT EXISTS (
+	SELECT 1 FROM sys.indexes
+	WHERE name = N'IX_gcc_smv_process_wo_no'
+	  AND object_id = OBJECT_ID(N'dbo.gcc_smv_process')
+)
+BEGIN
+	CREATE INDEX IX_gcc_smv_process_wo_no ON dbo.gcc_smv_process (wo_no);
+END
+`,
+	}
+
+	for i, step := range steps {
+		if _, err := r.DB.ExecContext(ctx, step); err != nil {
+			return fmt.Errorf("ensure gcc_smv_process step %d: %w", i+1, err)
+		}
+	}
+	return nil
 }
 
 // UpsertGccSmvProcessFromGcc: insert baru + update yang berubah, lalu hapus yang tidak ada di GCC.
@@ -70,13 +148,14 @@ func (r *Repository) UpsertGccSmvProcessFromGcc(
 	clean := make([]models.GccSmvFlatRow, 0, len(rows))
 	seen := make(map[string]bool, len(rows))
 	for _, row := range rows {
+		woNo := cleanProcessStyleImportText(row.WoNo)
 		style := cleanProcessStyleImportText(row.Style)
 		proses := cleanProcessStyleImportText(row.NamaProses)
-		if style == "" || proses == "" {
+		if woNo == "" || style == "" || proses == "" {
 			stats.SkippedEmpty++
 			continue
 		}
-		key := strings.ToLower(style) + "|" + strings.ToLower(proses)
+		key := strings.ToLower(woNo) + "|" + strings.ToLower(style) + "|" + strings.ToLower(proses)
 		if seen[key] {
 			stats.SkippedEmpty++
 			continue
@@ -88,6 +167,7 @@ func (r *Repository) UpsertGccSmvProcessFromGcc(
 			ct = 0
 		}
 		clean = append(clean, models.GccSmvFlatRow{
+			WoNo:       woNo,
 			HeaderID:   row.HeaderID,
 			Tanggal:    cleanProcessStyleImportText(row.Tanggal),
 			Buyer:      cleanProcessStyleImportText(row.Buyer),
@@ -123,19 +203,16 @@ func (r *Repository) UpsertGccSmvProcessFromGcc(
 		stats.Updated += upd
 	}
 
-	// Filter ?date= hanya upsert hari itu — jangan hapus style lain.
-	if !utils.GccSmvDateFilterActive() {
-		delResult, err := tx.ExecContext(
-			ctx,
-			`DELETE FROM dbo.gcc_smv_process WHERE synced_at < @sync_at;`,
-			sql.Named("sync_at", syncAt),
-		)
-		if err != nil {
-			return stats, fmt.Errorf("gagal hapus data GCC yang sudah tidak ada: %w", err)
-		}
-		if n, err := delResult.RowsAffected(); err == nil {
-			stats.Deleted = int(n)
-		}
+	delResult, err := tx.ExecContext(
+		ctx,
+		`DELETE FROM dbo.gcc_smv_process WHERE synced_at < @sync_at;`,
+		sql.Named("sync_at", syncAt),
+	)
+	if err != nil {
+		return stats, fmt.Errorf("gagal hapus data GCC yang sudah tidak ada: %w", err)
+	}
+	if n, err := delResult.RowsAffected(); err == nil {
+		stats.Deleted = int(n)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -155,7 +232,7 @@ func upsertGccSmvProcessBatch(
 	}
 
 	var source strings.Builder
-	args := make([]any, 0, len(batch)*11+1)
+	args := make([]any, 0, len(batch)*12+1)
 	args = append(args, sql.Named("sync_at", syncAt))
 
 	for i, row := range batch {
@@ -163,10 +240,11 @@ func upsertGccSmvProcessBatch(
 			source.WriteString(" UNION ALL ")
 		}
 		source.WriteString(fmt.Sprintf(
-			`SELECT @h%d AS header_id, @t%d AS tanggal, @b%d AS buyer, @s%d AS style, @i%d AS item, @p%d AS nama_proses, @pid%d AS proses_id, @c%d AS cycle_time, @sm%d AS smv_minute, @o%d AS output_per_h, @m%d AS mesin`,
-			i, i, i, i, i, i, i, i, i, i, i,
+			`SELECT @w%d AS wo_no, @h%d AS header_id, @t%d AS tanggal, @b%d AS buyer, @s%d AS style, @i%d AS item, @p%d AS nama_proses, @pid%d AS proses_id, @c%d AS cycle_time, @sm%d AS smv_minute, @o%d AS output_per_h, @m%d AS mesin`,
+			i, i, i, i, i, i, i, i, i, i, i, i,
 		))
 		args = append(args,
+			sql.Named(fmt.Sprintf("w%d", i), row.WoNo),
 			sql.Named(fmt.Sprintf("h%d", i), nullInt64(row.HeaderID)),
 			sql.Named(fmt.Sprintf("t%d", i), nullString(row.Tanggal)),
 			sql.Named(fmt.Sprintf("b%d", i), nullString(row.Buyer)),
@@ -186,10 +264,12 @@ MERGE dbo.gcc_smv_process WITH (HOLDLOCK) AS target
 USING (
 ` + source.String() + `
 ) AS source
-ON LOWER(LTRIM(RTRIM(target.style))) = LOWER(LTRIM(RTRIM(source.style)))
+ON LOWER(LTRIM(RTRIM(target.wo_no))) = LOWER(LTRIM(RTRIM(source.wo_no)))
+ AND LOWER(LTRIM(RTRIM(target.style))) = LOWER(LTRIM(RTRIM(source.style)))
  AND LOWER(LTRIM(RTRIM(target.nama_proses))) = LOWER(LTRIM(RTRIM(source.nama_proses)))
 WHEN MATCHED THEN
 	UPDATE SET
+		wo_no = source.wo_no,
 		header_id = source.header_id,
 		tanggal = source.tanggal,
 		buyer = source.buyer,
@@ -204,11 +284,11 @@ WHEN MATCHED THEN
 		synced_at = @sync_at
 WHEN NOT MATCHED THEN
 	INSERT (
-		header_id, tanggal, buyer, style, item, nama_proses, proses_id,
+		wo_no, header_id, tanggal, buyer, style, item, nama_proses, proses_id,
 		cycle_time, smv_minute, output_per_h, mesin, synced_at
 	)
 	VALUES (
-		source.header_id, source.tanggal, source.buyer, source.style, source.item, source.nama_proses, source.proses_id,
+		source.wo_no, source.header_id, source.tanggal, source.buyer, source.style, source.item, source.nama_proses, source.proses_id,
 		source.cycle_time, source.smv_minute, source.output_per_h, source.mesin, @sync_at
 	)
 OUTPUT $action;
@@ -273,6 +353,7 @@ SELECT COUNT(1)
 FROM dbo.gcc_smv_process
 WHERE
 	@q = ''
+	OR wo_no LIKE '%' + @q + '%'
 	OR style LIKE '%' + @q + '%'
 	OR nama_proses LIKE '%' + @q + '%'
 	OR ISNULL(proses_id, '') LIKE '%' + @q + '%'
@@ -288,6 +369,7 @@ WHERE
 
 	listQuery := `
 SELECT
+	ISNULL(wo_no, ''),
 	ISNULL(header_id, 0),
 	ISNULL(tanggal, ''),
 	ISNULL(buyer, ''),
@@ -302,6 +384,7 @@ SELECT
 FROM dbo.gcc_smv_process
 WHERE
 	@q = ''
+	OR wo_no LIKE '%' + @q + '%'
 	OR style LIKE '%' + @q + '%'
 	OR nama_proses LIKE '%' + @q + '%'
 	OR ISNULL(proses_id, '') LIKE '%' + @q + '%'
@@ -309,6 +392,7 @@ WHERE
 	OR ISNULL(item, '') LIKE '%' + @q + '%'
 	OR ISNULL(mesin, '') LIKE '%' + @q + '%'
 ORDER BY
+	wo_no,
 	TRY_CONVERT(date, NULLIF(LTRIM(RTRIM(tanggal)), '')) DESC,
 	id DESC
 OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
@@ -330,6 +414,7 @@ OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
 	for rows.Next() {
 		var item models.GccSmvFlatRow
 		if err := rows.Scan(
+			&item.WoNo,
 			&item.HeaderID,
 			&item.Tanggal,
 			&item.Buyer,
@@ -347,6 +432,38 @@ OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
 		out = append(out, item)
 	}
 	return out, total, rows.Err()
+}
+
+func (r *Repository) GetGccSmvWos(ctx context.Context, q string) ([]string, error) {
+	if err := r.EnsureGccSmvProcessSchema(ctx); err != nil {
+		return nil, err
+	}
+	q = strings.TrimSpace(q)
+	query := `
+		SELECT DISTINCT wo_no
+		FROM dbo.gcc_smv_process
+		WHERE wo_no <> ''
+		  AND (@q = '' OR wo_no LIKE '%' + @q + '%')
+		ORDER BY wo_no;
+	`
+	rows, err := r.DB.QueryContext(ctx, query, sql.Named("q", q))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]string, 0)
+	for rows.Next() {
+		var wo string
+		if err := rows.Scan(&wo); err != nil {
+			return nil, err
+		}
+		wo = strings.TrimSpace(wo)
+		if wo != "" {
+			out = append(out, wo)
+		}
+	}
+	return out, rows.Err()
 }
 
 func (r *Repository) CountGccSmvProcess(ctx context.Context) (int, error) {

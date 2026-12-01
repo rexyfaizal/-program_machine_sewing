@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import {
   downTimeSec,
+  formatCompositeProsesId,
   formatHour,
   formatMachineIdLines,
   formatMinute,
@@ -9,6 +10,8 @@ import {
   getOperatorDisplayRows,
   getOperatorNoteItems,
   isUsingProcessName,
+  resolveMachineProsesId,
+  resolveMachineStyleName,
   statusClass,
 } from "../../utils/machineTableFormat";
 import { parseLocationParts } from "../../utils/gm3Shift";
@@ -26,7 +29,21 @@ function getLocationLineLabel(machine) {
 }
 
 function getProsesIdFromOperator(op, machine) {
-  return String(op?.prosesId || machine?.operatorProsesId || "").trim() || "-";
+  if (machine?.__prosesDisplayId) {
+    const style = resolveMachineStyleName(machine, op);
+    const prosesId = resolveMachineProsesId(machine, op);
+    const machineStyle = resolveMachineStyleName(machine);
+    const machineProsesId = resolveMachineProsesId(machine);
+    // Satu operator / sama dengan mesin → pakai cache mesin.
+    if (style === machineStyle && prosesId === machineProsesId) {
+      return machine.__prosesDisplayId;
+    }
+    return formatCompositeProsesId(style, prosesId, machine.__prosesSeq || 1);
+  }
+
+  const style = resolveMachineStyleName(machine, op);
+  const prosesId = resolveMachineProsesId(machine, op);
+  return formatCompositeProsesId(style, prosesId, machine?.__prosesSeq || 1);
 }
 
 const props = defineProps({
@@ -146,108 +163,6 @@ onBeforeUnmount(() => {
               <span class="th-sort__label">No</span>
             </button>
           </th>
-          <th v-if="showCol('prosesId')" class="col-proses-id">
-            <button type="button" class="th-sort" @click="onSort('prosesId')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'prosesId' && sortDir === 'asc' }"
-                  @click.stop="onSort('prosesId', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'prosesId' && sortDir === 'desc' }"
-                  @click.stop="onSort('prosesId', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Proses ID</span>
-            </button>
-          </th>
-          <th v-if="showCol('processName')" class="left">
-            <button type="button" class="th-sort" @click="onSort('processName')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'processName' && sortDir === 'asc' }"
-                  @click.stop="onSort('processName', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'processName' && sortDir === 'desc' }"
-                  @click.stop="onSort('processName', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Process Name</span>
-            </button>
-          </th>
-          <th v-if="showCol('style')" class="col-style">
-            <button type="button" class="th-sort" @click="onSort('style')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'style' && sortDir === 'asc' }"
-                  @click.stop="onSort('style', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'style' && sortDir === 'desc' }"
-                  @click.stop="onSort('style', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Style</span>
-            </button>
-          </th>
-          <th v-if="showCol('branch')">
-            <button type="button" class="th-sort" @click="onSort('branch')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'branch' && sortDir === 'asc' }"
-                  @click.stop="onSort('branch', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'branch' && sortDir === 'desc' }"
-                  @click.stop="onSort('branch', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Branch</span>
-            </button>
-          </th>
-          <th v-if="showCol('location')">
-            <button type="button" class="th-sort" @click="onSort('location')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'location' && sortDir === 'asc' }"
-                  @click.stop="onSort('location', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'location' && sortDir === 'desc' }"
-                  @click.stop="onSort('location', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Line</span>
-            </button>
-          </th>
-          <th v-if="showCol('spvId')" class="col-spv-id">
-            <button type="button" class="th-sort" @click="onSort('spvId')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'spvId' && sortDir === 'asc' }"
-                  @click.stop="onSort('spvId', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'spvId' && sortDir === 'desc' }"
-                  @click.stop="onSort('spvId', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">SPV_ID</span>
-            </button>
-          </th>
           <th v-if="showCol('machineId')" class="col-machine-id">
             <button type="button" class="th-sort" @click="onSort('machineId')">
               <span class="th-sort__icons" aria-hidden="true">
@@ -282,6 +197,125 @@ onBeforeUnmount(() => {
               <span class="th-sort__label">Mika ID</span>
             </button>
           </th>
+          <th v-if="showCol('prosesId')" class="col-proses-id">
+            <button type="button" class="th-sort" @click="onSort('prosesId')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'prosesId' && sortDir === 'asc' }"
+                  @click.stop="onSort('prosesId', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'prosesId' && sortDir === 'desc' }"
+                  @click.stop="onSort('prosesId', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Process Id</span>
+            </button>
+          </th>
+          <th v-if="showCol('processName')" class="left">
+            <button type="button" class="th-sort" @click="onSort('processName')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'processName' && sortDir === 'asc' }"
+                  @click.stop="onSort('processName', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'processName' && sortDir === 'desc' }"
+                  @click.stop="onSort('processName', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Process Name</span>
+            </button>
+          </th>
+          <th v-if="showCol('wo')" class="col-wo">
+            <button type="button" class="th-sort" @click="onSort('wo')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'wo' && sortDir === 'asc' }"
+                  @click.stop="onSort('wo', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'wo' && sortDir === 'desc' }"
+                  @click.stop="onSort('wo', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">WO</span>
+            </button>
+          </th>
+          <th v-if="showCol('style')" class="col-style">
+            <button type="button" class="th-sort" @click="onSort('style')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'style' && sortDir === 'asc' }"
+                  @click.stop="onSort('style', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'style' && sortDir === 'desc' }"
+                  @click.stop="onSort('style', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Style</span>
+            </button>
+          </th>
+          <th v-if="showCol('branch')">
+            <button type="button" class="th-sort" @click="onSort('branch')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'branch' && sortDir === 'asc' }"
+                  @click.stop="onSort('branch', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'branch' && sortDir === 'desc' }"
+                  @click.stop="onSort('branch', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Factory</span>
+            </button>
+          </th>
+          <th v-if="showCol('location')">
+            <button type="button" class="th-sort" @click="onSort('location')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'location' && sortDir === 'asc' }"
+                  @click.stop="onSort('location', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'location' && sortDir === 'desc' }"
+                  @click.stop="onSort('location', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Line</span>
+            </button>
+          </th>
+          <th v-if="showCol('spvId')" class="col-spv-id">
+            <button type="button" class="th-sort" @click="onSort('spvId')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'spvId' && sortDir === 'asc' }"
+                  @click.stop="onSort('spvId', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'spvId' && sortDir === 'desc' }"
+                  @click.stop="onSort('spvId', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Spv Id</span>
+            </button>
+          </th>
           <th v-if="showCol('nik')" class="col-nik">
             <button type="button" class="th-sort" @click="onSort('nik')">
               <span class="th-sort__icons" aria-hidden="true">
@@ -296,7 +330,7 @@ onBeforeUnmount(() => {
                   @click.stop="onSort('nik', 'desc')"
                 >▼</span>
               </span>
-              <span class="th-sort__label">Operator_ID</span>
+              <span class="th-sort__label">Operator Id</span>
             </button>
           </th>
           <th v-if="showCol('namaOperator')">
@@ -330,7 +364,7 @@ onBeforeUnmount(() => {
                   @click.stop="onSort('operatorNote', 'desc')"
                 >▼</span>
               </span>
-              <span class="th-sort__label">Operator Note</span>
+              <span class="th-sort__label">Note</span>
             </button>
           </th>
           <th v-if="showCol('productivity')" class="center">
@@ -484,108 +518,6 @@ onBeforeUnmount(() => {
               <span class="th-sort__label">No</span>
             </button>
           </th>
-          <th v-if="showCol('prosesId')" class="col-proses-id">
-            <button type="button" class="th-sort" @click="onSort('prosesId')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'prosesId' && sortDir === 'asc' }"
-                  @click.stop="onSort('prosesId', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'prosesId' && sortDir === 'desc' }"
-                  @click.stop="onSort('prosesId', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Proses ID</span>
-            </button>
-          </th>
-          <th v-if="showCol('processName')" class="left">
-            <button type="button" class="th-sort" @click="onSort('processName')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'processName' && sortDir === 'asc' }"
-                  @click.stop="onSort('processName', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'processName' && sortDir === 'desc' }"
-                  @click.stop="onSort('processName', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Process Name</span>
-            </button>
-          </th>
-          <th v-if="showCol('style')" class="col-style">
-            <button type="button" class="th-sort" @click="onSort('style')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'style' && sortDir === 'asc' }"
-                  @click.stop="onSort('style', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'style' && sortDir === 'desc' }"
-                  @click.stop="onSort('style', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Style</span>
-            </button>
-          </th>
-          <th v-if="showCol('branch')">
-            <button type="button" class="th-sort" @click="onSort('branch')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'branch' && sortDir === 'asc' }"
-                  @click.stop="onSort('branch', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'branch' && sortDir === 'desc' }"
-                  @click.stop="onSort('branch', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Branch</span>
-            </button>
-          </th>
-          <th v-if="showCol('location')">
-            <button type="button" class="th-sort" @click="onSort('location')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'location' && sortDir === 'asc' }"
-                  @click.stop="onSort('location', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'location' && sortDir === 'desc' }"
-                  @click.stop="onSort('location', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">Line</span>
-            </button>
-          </th>
-          <th v-if="showCol('spvId')" class="col-spv-id">
-            <button type="button" class="th-sort" @click="onSort('spvId')">
-              <span class="th-sort__icons" aria-hidden="true">
-                <span
-                  class="th-sort__asc"
-                  :class="{ active: sortKey === 'spvId' && sortDir === 'asc' }"
-                  @click.stop="onSort('spvId', 'asc')"
-                >▲</span>
-                <span
-                  class="th-sort__desc"
-                  :class="{ active: sortKey === 'spvId' && sortDir === 'desc' }"
-                  @click.stop="onSort('spvId', 'desc')"
-                >▼</span>
-              </span>
-              <span class="th-sort__label">SPV_ID</span>
-            </button>
-          </th>
           <th v-if="showCol('machineId')" class="col-machine-id">
             <button type="button" class="th-sort" @click="onSort('machineId')">
               <span class="th-sort__icons" aria-hidden="true">
@@ -620,6 +552,125 @@ onBeforeUnmount(() => {
               <span class="th-sort__label">Mika ID</span>
             </button>
           </th>
+          <th v-if="showCol('prosesId')" class="col-proses-id">
+            <button type="button" class="th-sort" @click="onSort('prosesId')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'prosesId' && sortDir === 'asc' }"
+                  @click.stop="onSort('prosesId', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'prosesId' && sortDir === 'desc' }"
+                  @click.stop="onSort('prosesId', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Process Id</span>
+            </button>
+          </th>
+          <th v-if="showCol('processName')" class="left">
+            <button type="button" class="th-sort" @click="onSort('processName')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'processName' && sortDir === 'asc' }"
+                  @click.stop="onSort('processName', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'processName' && sortDir === 'desc' }"
+                  @click.stop="onSort('processName', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Process Name</span>
+            </button>
+          </th>
+          <th v-if="showCol('wo')" class="col-wo">
+            <button type="button" class="th-sort" @click="onSort('wo')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'wo' && sortDir === 'asc' }"
+                  @click.stop="onSort('wo', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'wo' && sortDir === 'desc' }"
+                  @click.stop="onSort('wo', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">WO</span>
+            </button>
+          </th>
+          <th v-if="showCol('style')" class="col-style">
+            <button type="button" class="th-sort" @click="onSort('style')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'style' && sortDir === 'asc' }"
+                  @click.stop="onSort('style', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'style' && sortDir === 'desc' }"
+                  @click.stop="onSort('style', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Style</span>
+            </button>
+          </th>
+          <th v-if="showCol('branch')">
+            <button type="button" class="th-sort" @click="onSort('branch')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'branch' && sortDir === 'asc' }"
+                  @click.stop="onSort('branch', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'branch' && sortDir === 'desc' }"
+                  @click.stop="onSort('branch', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Factory</span>
+            </button>
+          </th>
+          <th v-if="showCol('location')">
+            <button type="button" class="th-sort" @click="onSort('location')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'location' && sortDir === 'asc' }"
+                  @click.stop="onSort('location', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'location' && sortDir === 'desc' }"
+                  @click.stop="onSort('location', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Line</span>
+            </button>
+          </th>
+          <th v-if="showCol('spvId')" class="col-spv-id">
+            <button type="button" class="th-sort" @click="onSort('spvId')">
+              <span class="th-sort__icons" aria-hidden="true">
+                <span
+                  class="th-sort__asc"
+                  :class="{ active: sortKey === 'spvId' && sortDir === 'asc' }"
+                  @click.stop="onSort('spvId', 'asc')"
+                >▲</span>
+                <span
+                  class="th-sort__desc"
+                  :class="{ active: sortKey === 'spvId' && sortDir === 'desc' }"
+                  @click.stop="onSort('spvId', 'desc')"
+                >▼</span>
+              </span>
+              <span class="th-sort__label">Spv Id</span>
+            </button>
+          </th>
           <th v-if="showCol('nik')" class="col-nik">
             <button type="button" class="th-sort" @click="onSort('nik')">
               <span class="th-sort__icons" aria-hidden="true">
@@ -634,7 +685,7 @@ onBeforeUnmount(() => {
                   @click.stop="onSort('nik', 'desc')"
                 >▼</span>
               </span>
-              <span class="th-sort__label">Operator_ID</span>
+              <span class="th-sort__label">Operator Id</span>
             </button>
           </th>
           <th v-if="showCol('namaOperator')">
@@ -668,7 +719,7 @@ onBeforeUnmount(() => {
                   @click.stop="onSort('operatorNote', 'desc')"
                 >▼</span>
               </span>
-              <span class="th-sort__label">Operator Note</span>
+              <span class="th-sort__label">Note</span>
             </button>
           </th>
           <th v-if="showCol('runtime')" class="center">
@@ -780,6 +831,17 @@ onBeforeUnmount(() => {
               {{ m.__rowNo || props.startIndex + index + 1 }}
             </td>
 
+            <td v-if="showCol('machineId')" class="col-machine-id" :title="m.machineId || ''">
+              <div class="machine-id-stack">
+                <span
+                  v-for="(line, lineIndex) in formatMachineIdLines(m.machineId)"
+                  :key="`${m.uuid || index}-mid-${lineIndex}`"
+                >
+                  {{ line }}
+                </span>
+              </div>
+            </td>
+            <td v-if="showCol('mikaId')" class="col-mika-id">-</td>
             <td v-if="showCol('prosesId')" class="col-proses-id">
               <template v-if="getOperatorDisplayRows(m).length">
                 <div
@@ -792,7 +854,6 @@ onBeforeUnmount(() => {
               </template>
               <strong v-else class="operator-name">{{ m.operatorProsesId || "-" }}</strong>
             </td>
-
             <td v-if="showCol('processName')">
               <strong>{{ getDisplayMachineName(m) }}</strong>
 
@@ -800,36 +861,21 @@ onBeforeUnmount(() => {
                 Original: {{ m.originalMachineName || "-" }}
               </small>
             </td>
-
+            <td v-if="showCol('wo')" class="col-wo">
+              {{ m.wo || m.operatorWoNo || "-" }}
+            </td>
             <td v-if="showCol('style')" class="col-style">
               {{ m.operatorStyleName || "-" }}
             </td>
-
             <td v-if="showCol('branch')">
               <strong>{{ getBranchLabel(m) }}</strong>
             </td>
-
             <td v-if="showCol('location')">
               <strong>{{ getLocationLineLabel(m) }}</strong>
             </td>
-
             <td v-if="showCol('spvId')" class="col-spv-id" :title="m.spvName || ''">
               <strong>{{ m.spvId || "-" }}</strong>
             </td>
-
-            <td v-if="showCol('machineId')" class="col-machine-id" :title="m.machineId || ''">
-              <div class="machine-id-stack">
-                <span
-                  v-for="(line, lineIndex) in formatMachineIdLines(m.machineId)"
-                  :key="`${m.uuid || index}-mid-${lineIndex}`"
-                >
-                  {{ line }}
-                </span>
-              </div>
-            </td>
-
-            <td v-if="showCol('mikaId')" class="col-mika-id">-</td>
-
             <td v-if="showCol('nik')" class="col-nik">
               <template v-if="getOperatorDisplayRows(m).length">
                 <div
@@ -842,7 +888,6 @@ onBeforeUnmount(() => {
               </template>
               <strong v-else class="operator-empty">-</strong>
             </td>
-
             <td v-if="showCol('namaOperator')" class="operator-cell">
               <template v-if="getOperatorDisplayRows(m).length">
                 <div
@@ -962,6 +1007,17 @@ onBeforeUnmount(() => {
               {{ m.__rowNo || props.startIndex + index + 1 }}
             </td>
 
+            <td v-if="showCol('machineId')" class="col-machine-id" :title="m.machineId || ''">
+              <div class="machine-id-stack">
+                <span
+                  v-for="(line, lineIndex) in formatMachineIdLines(m.machineId)"
+                  :key="`${m.uuid || index}-user-mid-${lineIndex}`"
+                >
+                  {{ line }}
+                </span>
+              </div>
+            </td>
+            <td v-if="showCol('mikaId')" class="col-mika-id">-</td>
             <td v-if="showCol('prosesId')" class="col-proses-id">
               <template v-if="getOperatorDisplayRows(m).length">
                 <div
@@ -974,40 +1030,24 @@ onBeforeUnmount(() => {
               </template>
               <strong v-else class="operator-name">{{ m.operatorProsesId || "-" }}</strong>
             </td>
-
             <td v-if="showCol('processName')">
               <strong>{{ getDisplayMachineName(m) }}</strong>
             </td>
-
+            <td v-if="showCol('wo')" class="col-wo">
+              {{ m.wo || m.operatorWoNo || "-" }}
+            </td>
             <td v-if="showCol('style')" class="col-style">
               {{ m.operatorStyleName || "-" }}
             </td>
-
             <td v-if="showCol('branch')">
               {{ getBranchLabel(m) }}
             </td>
-
             <td v-if="showCol('location')">
               {{ getLocationLineLabel(m) }}
             </td>
-
             <td v-if="showCol('spvId')" class="col-spv-id" :title="m.spvName || ''">
               {{ m.spvId || "-" }}
             </td>
-
-            <td v-if="showCol('machineId')" class="col-machine-id" :title="m.machineId || ''">
-              <div class="machine-id-stack">
-                <span
-                  v-for="(line, lineIndex) in formatMachineIdLines(m.machineId)"
-                  :key="`${m.uuid || index}-user-mid-${lineIndex}`"
-                >
-                  {{ line }}
-                </span>
-              </div>
-            </td>
-
-            <td v-if="showCol('mikaId')" class="col-mika-id">-</td>
-
             <td v-if="showCol('nik')" class="col-nik">
               <template v-if="getOperatorDisplayRows(m).length">
                 <div
@@ -1020,7 +1060,6 @@ onBeforeUnmount(() => {
               </template>
               <strong v-else class="operator-empty">-</strong>
             </td>
-
             <td v-if="showCol('namaOperator')" class="operator-cell">
               <template v-if="getOperatorDisplayRows(m).length">
                 <div

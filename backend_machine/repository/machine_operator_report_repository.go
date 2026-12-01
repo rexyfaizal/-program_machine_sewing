@@ -228,6 +228,7 @@ func (r *Repository) GetMachineOperatorReportFiltered(
 			ISNULL(operator_nik, '') AS operator_nik,
 			ISNULL(operator_name, '') AS operator_name,
 			ISNULL(branchdetail, '') AS branchdetail,
+			ISNULL(wo_no, '') AS wo_no,
 			ISNULL(process_name, '') AS process_name,
 			ISNULL(style_name, '') AS style_name,
 			ISNULL(CONVERT(VARCHAR(19), login_time, 120), '') AS login_time,

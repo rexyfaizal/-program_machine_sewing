@@ -54,6 +54,7 @@ func (r *Repository) GetLatestOperatorProcessByUUIDs(
 WITH ranked AS (
 	SELECT
 		ISNULL(uuid, '') AS uuid,
+		ISNULL(wo_no, '') AS wo_no,
 		ISNULL(process_name, '') AS process_name,
 		ISNULL(style_name, '') AS style_name,
 		ISNULL(CONVERT(VARCHAR(19), login_time, 120), '') AS login_time,
@@ -65,7 +66,7 @@ WITH ranked AS (
 	WHERE LOWER(LTRIM(RTRIM(uuid))) IN (%s)
 	  AND LTRIM(RTRIM(ISNULL(process_name, ''))) <> ''
 )
-SELECT uuid, process_name, style_name, login_time
+SELECT uuid, wo_no, process_name, style_name, login_time
 FROM ranked
 WHERE rn = 1;
 `, strings.Join(params, ", "))
@@ -76,11 +77,12 @@ WHERE rn = 1;
 		}
 		for rows.Next() {
 			var item models.MachineOperatorLastProcess
-			if err := rows.Scan(&item.UUID, &item.ProcessName, &item.StyleName, &item.LoginTime); err != nil {
+			if err := rows.Scan(&item.UUID, &item.WoNo, &item.ProcessName, &item.StyleName, &item.LoginTime); err != nil {
 				rows.Close()
 				return out, err
 			}
 			item.UUID = strings.TrimSpace(item.UUID)
+			item.WoNo = strings.TrimSpace(item.WoNo)
 			item.ProcessName = strings.TrimSpace(item.ProcessName)
 			item.StyleName = strings.TrimSpace(item.StyleName)
 			if item.UUID == "" || item.ProcessName == "" {
