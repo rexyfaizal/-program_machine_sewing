@@ -14,12 +14,17 @@ export default defineConfig(({ mode }) => {
   const apiTarget = env.VITE_API_TARGET || "http://127.0.0.1:5000";
   const wsTarget = env.VITE_WS_TARGET || apiTarget.replace(/^http/i, "ws");
 
-  const allowedHosts = parseCSV(env.VITE_ALLOWED_HOSTS, [
-    "localhost",
-    "127.0.0.1",
-    "10.5.0.8",
-    "10.5.0.107",
-  ]);
+  const allowedHosts = [
+    ...new Set([
+      ...parseCSV(env.VITE_ALLOWED_HOSTS, [
+        "localhost",
+        "127.0.0.1",
+        "10.5.0.8",
+        "10.5.0.107",
+      ]),
+      "pc-8.tail8784cd.ts.net",
+    ]),
+  ];
 
   return {
     plugins: [vue()],

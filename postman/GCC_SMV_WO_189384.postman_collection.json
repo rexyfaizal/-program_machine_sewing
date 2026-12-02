@@ -1,0 +1,45 @@
+{
+  "info": {
+    "name": "GCC SMV WO 189384",
+    "description": "Cek API smv-detail-proses-wo untuk WO 189384",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "smv-detail-proses-wo 189384",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "GCC-API-KEY",
+            "value": "134679"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"wo_no\": [\"189384\"]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://10.8.18.60:7186/api/prd/smv-detail-proses-wo",
+          "protocol": "http",
+          "host": ["10", "8", "18", "60"],
+          "port": "7186",
+          "path": ["api", "prd", "smv-detail-proses-wo"]
+        }
+      }
+    }
+  ]
+}

@@ -1260,18 +1260,28 @@ export function normalizeRangeItem(
   const lineShift = resolveLineShiftForLocation(location, shiftConfigMap);
 
   const operatorInfo = operatorMap.get(normalizeText(uuid)) || {};
-  // Metrics mesin selalu dari productivity terpilih (ALL di export All Shifts),
-  // sama dashboard — jangan override per SHIFT tag operator.
+  // Default: metrik productivity terpilih. Untuk All Shifts, dipecah lagi di
+  // expandRangeItemsForAllShifts memakai metrik per SHIFT_x.
   const machineMetrics =
     resolveDashboardMetricsForOperator(uuid, "-", shiftMetricsMap, metrics) ||
     metrics;
 
   const operatorRows = (
     Array.isArray(operatorInfo.operatorRows) ? operatorInfo.operatorRows : []
-  ).map((operatorRow) => ({
-    ...operatorRow,
-    dashboardMetrics: machineMetrics,
-  }));
+  ).map((operatorRow) => {
+    const perShiftMetrics =
+      resolveDashboardMetricsForOperator(
+        uuid,
+        operatorRow?.shiftTag,
+        shiftMetricsMap,
+        machineMetrics
+      ) || machineMetrics;
+
+    return {
+      ...operatorRow,
+      dashboardMetrics: perShiftMetrics,
+    };
+  });
 
   const processFromOperatorRows = String(
     operatorRows.find((item) => String(item.processName || "").trim())
@@ -1336,6 +1346,143 @@ export function normalizeRangeItem(
     productivity: Number(productivity.toFixed(2)),
     status: statusFromProductivity(productivity),
   };
+}
+
+/**
+ * Mode export All Shifts: pecah 1 mesin/hari menjadi baris per SHIFT_1/2/3
+ * dengan Power On / Running / Loss / Output sesuai window shift (bukan total harian).
+ * Mode shift tunggal / mesin non-shift: tidak diubah.
+ */
+export function expandRangeItemsForAllShifts(
+  items = [],
+  shiftCode = "",
+  shiftMetricsMap = new Map()
+) {
+  const selected = String(shiftCode || "")
+    .trim()
+    .toUpperCase();
+
+  if (selected !== "ALL") {
+    return Array.isArray(items) ? items : [];
+  }
+
+  const shiftCodes = ["SHIFT_1", "SHIFT_2", "SHIFT_3"];
+  const out = [];
+
+  (Array.isArray(items) ? items : []).forEach((item) => {
+    if (!item?.useShift) {
+      out.push(item);
+      return;
+    }
+
+    const uuidKey = normalizeText(item.uuid);
+    const byShiftMetrics = shiftMetricsMap?.get?.(uuidKey) || {};
+    const operators = Array.isArray(item.operatorRows) ? item.operatorRows : [];
+
+    const opsByShift = {
+      SHIFT_1: [],
+      SHIFT_2: [],
+      SHIFT_3: [],
+      DEFAULT: [],
+    };
+
+    operators.forEach((op) => {
+      const code = shiftTagToCode(op?.shiftTag);
+      if (opsByShift[code]) {
+        opsByShift[code].push(op);
+      } else {
+        opsByShift.DEFAULT.push(op);
+      }
+    });
+
+    let produced = false;
+
+    shiftCodes.forEach((code) => {
+      const metrics = byShiftMetrics[code] || null;
+      const ops = opsByShift[code] || [];
+      if (!metrics && !ops.length) return;
+
+      const resolved = metrics || {
+        runtime: 0,
+        procTime: 0,
+        lossTime: 0,
+        output: 0,
+        avgCT: 0,
+        productivity: 0,
+      };
+
+      const processName = String(
+        ops.find((row) => String(row?.processName || "").trim())?.processName ||
+          ""
+      ).trim();
+      const styleName = String(
+        ops.find((row) => String(row?.styleName || "").trim())?.styleName ||
+          item.styleName ||
+          ""
+      ).trim();
+
+      out.push({
+        ...item,
+        mesin: processName || item.originalMesin || item.mesin,
+        styleName,
+        shiftCode: code,
+        shiftName: getExportShiftLabel(item.locationGroup, code, {
+          useShift: true,
+        }),
+        operatorRows: ops.map((op) => ({
+          ...op,
+          dashboardMetrics: resolved,
+        })),
+        runtime: toNumber(resolved.runtime),
+        procTime: toNumber(resolved.procTime),
+        lossTime: toNumber(resolved.lossTime),
+        output: toNumber(resolved.output),
+        avgCT: toNumber(resolved.avgCT),
+        productivity: Number(toNumber(resolved.productivity).toFixed(2)),
+        status: statusFromProductivity(resolved.productivity),
+      });
+      produced = true;
+    });
+
+    if (opsByShift.DEFAULT.length) {
+      const resolved = byShiftMetrics.DEFAULT || {
+        runtime: toNumber(item.runtime),
+        procTime: toNumber(item.procTime),
+        lossTime: toNumber(item.lossTime),
+        output: toNumber(item.output),
+        avgCT: toNumber(item.avgCT),
+        productivity: toNumber(item.productivity),
+      };
+
+      out.push({
+        ...item,
+        shiftCode: item.shiftCode || "ALL",
+        shiftName:
+          item.shiftName ||
+          getExportShiftLabel(item.locationGroup, "ALL", {
+            useShift: true,
+          }),
+        operatorRows: opsByShift.DEFAULT.map((op) => ({
+          ...op,
+          dashboardMetrics: resolved,
+        })),
+        runtime: toNumber(resolved.runtime),
+        procTime: toNumber(resolved.procTime),
+        lossTime: toNumber(resolved.lossTime),
+        output: toNumber(resolved.output),
+        avgCT: toNumber(resolved.avgCT),
+        productivity: Number(toNumber(resolved.productivity).toFixed(2)),
+        status: statusFromProductivity(resolved.productivity),
+      });
+      produced = true;
+    }
+
+    if (!produced) {
+      out.push(item);
+    }
+  });
+
+  return out;
 }
 
 export function filterRangeItemsByLocation(items, selectedLocation) {
@@ -1506,10 +1653,25 @@ export function expandOperatorRows(baseRow, operatorRows, options = {}) {
       machineIdentityWritten = true;
     }
 
-    // Angka mesin = sama dashboard (ALL / productivity terpilih), bukan sessionOutput / SHIFT_x.
+    // Prefer metrik per-shift dari operator (All Shifts export); fallback baseRow.
+    const dashMetrics = item?.dashboardMetrics || null;
+    const powerOnSec = dashMetrics
+      ? toNumber(dashMetrics.runtime)
+      : fallbackPowerOnSec;
+    const runningSec = dashMetrics ? toNumber(dashMetrics.procTime) : null;
+    const lossSec = dashMetrics ? toNumber(dashMetrics.lossTime) : null;
+    const outputVal = dashMetrics ? toNumber(dashMetrics.output) : null;
+    const avgCtVal = dashMetrics ? toNumber(dashMetrics.avgCT) : null;
+    const productivityVal = dashMetrics
+      ? Number(toNumber(dashMetrics.productivity).toFixed(2))
+      : null;
+    const statusVal = dashMetrics
+      ? statusFromProductivity(dashMetrics.productivity)
+      : null;
+
     const sessionRuntimeSec = toNumber(item?.runtimeSec || 0);
     const lossPowerOnSec =
-      sessionRuntimeSec > 0 ? sessionRuntimeSec : fallbackPowerOnSec;
+      sessionRuntimeSec > 0 ? sessionRuntimeSec : powerOnSec;
 
     const lossColumns = isFirstOfSession
       ? buildExportLossColumns(item?.lossBreakdown, lossPowerOnSec)
@@ -1521,15 +1683,41 @@ export function expandOperatorRows(baseRow, operatorRows, options = {}) {
       Style: showMachineIdentity ? styleName || fallbackStyle : "",
       UUID: showMachineIdentity ? baseRow.UUID || "" : "",
       SPV_ID: showMachineIdentity ? baseRow.SPV_ID || "" : "",
-      Output: showMachineIdentity ? baseRow.Output : "",
-      "Avg Proses": showMachineIdentity ? baseRow["Avg Proses"] : "",
-      "Power On Duration": showMachineIdentity
-        ? baseRow["Power On Duration"]
+      Output: showMachineIdentity
+        ? outputVal !== null
+          ? outputVal
+          : baseRow.Output
         : "",
-      "Running Time": showMachineIdentity ? baseRow["Running Time"] : "",
-      "Loss Time": showMachineIdentity ? baseRow["Loss Time"] : "",
-      Produktivitas: showMachineIdentity ? baseRow.Produktivitas : "",
-      Status: showMachineIdentity ? baseRow.Status : "",
+      "Avg Proses": showMachineIdentity
+        ? avgCtVal !== null
+          ? Number(avgCtVal.toFixed(2))
+          : baseRow["Avg Proses"]
+        : "",
+      "Power On Duration": showMachineIdentity
+        ? dashMetrics
+          ? formatSeconds(powerOnSec)
+          : baseRow["Power On Duration"]
+        : "",
+      "Running Time": showMachineIdentity
+        ? runningSec !== null
+          ? formatSeconds(runningSec)
+          : baseRow["Running Time"]
+        : "",
+      "Loss Time": showMachineIdentity
+        ? lossSec !== null
+          ? formatSeconds(lossSec)
+          : baseRow["Loss Time"]
+        : "",
+      Produktivitas: showMachineIdentity
+        ? productivityVal !== null
+          ? productivityVal
+          : baseRow.Produktivitas
+        : "",
+      Status: showMachineIdentity
+        ? statusVal !== null
+          ? statusVal
+          : baseRow.Status
+        : "",
       Operator_ID: isFirstOfSession ? operatorNik : "",
       "Operator Name": isFirstOfSession ? operatorName : "",
       "Keterangan Shift": isFirstOfSession ? shiftTag : "",

@@ -7,11 +7,29 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+// wsProductivityInterval interval push snapshot WS.
+// Default 20s agar lebih ringan setelah HTTP loadDashboard sudah mengisi data.
+func wsProductivityInterval() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("WS_PRODUCTIVITY_INTERVAL_SEC"))
+	if raw == "" {
+		return 20 * time.Second
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 5 {
+		return 20 * time.Second
+	}
+	if n > 120 {
+		return 120 * time.Second
+	}
+	return time.Duration(n) * time.Second
+}
 
 // defaultWSOrigins dipakai kalau APP_ALLOWED_ORIGINS tidak diset.
 var defaultWSOrigins = []string{
@@ -123,13 +141,12 @@ func (h *Handler) ProductivityWS(w http.ResponseWriter, r *http.Request) {
 		return true
 	}
 
-	// Kirim data pertama langsung saat konek
-	if !sendSnapshot() {
-		return
-	}
+	// Skip snapshot pertama: dashboard sudah load via HTTP /api/productivity.
+	// Push berkala saja supaya tidak double-hit SQL saat connect.
+	interval := wsProductivityInterval()
+	log.Printf("websocket productivity: date=%s shift=%s interval=%s (skip first snapshot)", date, shift, interval)
 
-	// Update otomatis setiap 5 detik
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for range ticker.C {

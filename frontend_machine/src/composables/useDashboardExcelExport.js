@@ -12,6 +12,7 @@ import {
   buildRangeSummaryRows,
   buildUuidShiftMetricsMap,
   createRangeWorkbook,
+  expandRangeItemsForAllShifts,
   extractRows,
   filterRangeItemsByLocation,
   filterRangeItemsByStatus,
@@ -189,9 +190,7 @@ export function useDashboardExcelExport({
                 })
               : new Map();
 
-          const rows = extractRows(selectedProductivity.value);
-
-          return rows.map((row) =>
+          const rows = extractRows(selectedProductivity.value).map((row) =>
             normalizeRangeItem(
               row,
               dateText,
@@ -202,6 +201,13 @@ export function useDashboardExcelExport({
               shiftMetricsMap,
               spvAssignmentMap
             )
+          );
+
+          // All Shifts: pecah Power On / Running / Loss / Output per SHIFT_1/2/3.
+          return expandRangeItemsForAllShifts(
+            rows,
+            shiftParam,
+            shiftMetricsMap
           );
         })
       );

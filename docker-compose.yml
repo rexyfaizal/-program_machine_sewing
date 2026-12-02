@@ -17,6 +17,8 @@ services:
       # Origin yang boleh akses WebSocket/CORS. "*" = semua (tool internal).
       # Bisa dibatasi, contoh: "http://10.5.0.107:5175,http://103.24.148.59:5175"
       APP_ALLOWED_ORIGINS: "${APP_ALLOWED_ORIGINS:-*}"
+      # Interval push WebSocket productivity (detik). Skip snapshot pertama saat connect.
+      WS_PRODUCTIVITY_INTERVAL_SEC: "${WS_PRODUCTIVITY_INTERVAL_SEC:-20}"
       # Sync Master IE — API WO baru saja (smv-detail-proses-wo).
       # API lama detail-proses / GCC_SMV_PAGE_LIMIT / GCC_SMV_DATE TIDAK dipakai.
       # .env di backend_machine/ TIDAK otomatis masuk container; pakai .env di root
