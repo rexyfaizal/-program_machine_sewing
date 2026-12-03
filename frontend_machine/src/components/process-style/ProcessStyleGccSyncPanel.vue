@@ -46,9 +46,10 @@ function onSync() {
       <div class="import-head-text">
         <h2>Sinkron GCC WO → Tabel Lokal</h2>
         <p>
-          Pakai API <strong>smv-detail-proses-wo</strong>. Isi WO di bawah untuk
-          sync parsial (tanpa edit .env). Kosongkan input untuk sync semua
-          <strong>GCC_WO_NOS</strong> dari env.
+          Otomatis: ambil daftar WO dari
+          <strong>get-wo-breakdown</strong>, lalu tarik detail
+          <strong>smv-detail-proses-wo</strong>. Input WO di bawah opsional untuk
+          sync parsial saja.
         </p>
       </div>
     </div>
@@ -58,10 +59,10 @@ function onSync() {
       <textarea
         v-model="woInput"
         rows="3"
-        placeholder="Contoh: 188912, 189232"
+        placeholder="Kosongkan = sync otomatis dari get-wo-breakdown"
         :disabled="!props.isAdmin || props.syncing"
       />
-      <small>Pisahkan dengan koma / spasi / baris baru.</small>
+      <small>Pisahkan dengan koma / spasi / baris baru. Isi hanya jika ingin sync WO tertentu.</small>
     </label>
 
     <div class="gcc-sync-actions">
@@ -74,7 +75,7 @@ function onSync() {
         {{ props.syncing ? "Menyinkronkan..." : "Sinkron dari GCC WO" }}
       </button>
       <small>
-        Sync parsial hanya update WO yang diisi; WO lain di Master IE tetap aman.
+        Kosong = otomatis (breakdown → SMV). Terisi = sync parsial WO itu saja.
       </small>
     </div>
 

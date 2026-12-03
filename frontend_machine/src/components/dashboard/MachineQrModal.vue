@@ -69,6 +69,7 @@ function buildQrUrl(machine) {
 function normalizeMachine(machine) {
   return {
     uuid: String(machine?.uuid || "").trim(),
+    machineId: String(machine?.machineId || machine?.machine_id || "").trim(),
     machineName: String(machine?.machineName || machine?.nickName || "-"),
     originalMachineName: String(machine?.originalMachineName || ""),
     location: String(machine?.location || "-"),
@@ -138,14 +139,20 @@ function printQrCodes() {
       return `
         <div class="qr-card">
           <div class="qr-notice">
-            <strong>Wajib Scan</strong>
+            <strong>WAJIB SCAN</strong>
           </div>
 
           <img src="${item.qrDataUrl}" alt="QR ${escapeHtml(item.uuid)}" />
 
-          <div class="qr-uuid">
-            <span>UUID</span>
-            <strong>${escapeHtml(item.uuid)}</strong>
+          <div class="qr-meta">
+            <div class="qr-uuid">
+              <span>UUID</span>
+              <strong>${escapeHtml(item.uuid)}</strong>
+            </div>
+            <div class="qr-machine-id">
+              <span>Machine Id</span>
+              <strong>${escapeHtml(item.machineId || "-")}</strong>
+            </div>
           </div>
         </div>
       `;
@@ -165,13 +172,18 @@ function printQrCodes() {
       <head>
         <title>QR Code Mesin</title>
         <style>
+          @page {
+            size: A4 portrait;
+            margin: 8mm;
+          }
+
           * {
             box-sizing: border-box;
           }
 
           body {
             margin: 0;
-            padding: 14px;
+            padding: 6px;
             font-family: Arial, sans-serif;
             color: #0f172a;
             background: #ffffff;
@@ -180,74 +192,111 @@ function printQrCodes() {
           .qr-grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
+            grid-auto-rows: calc((297mm - 16mm - 12px) / 3);
+            gap: 6px;
           }
 
           .qr-card {
-            border: 2px solid #0f172a;
-            border-radius: 8px;
-            padding: 12px 10px 14px;
+            border: 1.5px solid #0f172a;
+            border-radius: 6px;
+            padding: 0 7px 8px;
             page-break-inside: avoid;
             break-inside: avoid;
             text-align: center;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: stretch;
+            overflow: hidden;
           }
 
           .qr-notice {
-            display: grid;
-            gap: 1px;
-            margin-bottom: 10px;
-            padding-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            min-height: 34px;
+            margin: 0;
+            padding: 0;
             border-bottom: 1px solid #0f172a;
           }
 
           .qr-notice strong {
             display: block;
-            font-size: 13px;
-            line-height: 1.2;
+            font-size: 16px;
+            line-height: 1;
             font-weight: 900;
-            letter-spacing: 0.01em;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
           }
 
           img {
             display: block;
-            width: 100%;
-            max-width: 160px;
-            margin: 0 auto 10px;
+            width: 82%;
+            max-width: 168px;
+            height: auto;
+            aspect-ratio: 1 / 1;
+            object-fit: contain;
+            margin: auto;
+            flex: 0 0 auto;
           }
 
-          .qr-uuid {
+          .qr-meta {
+            display: grid;
+            gap: 4px;
             margin: 0 auto;
-            max-width: 180px;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            background: #f8fafc;
-            padding: 7px 8px;
+            width: 100%;
+            max-width: 100%;
+            flex: 0 0 auto;
           }
 
-          .qr-uuid span {
+          .qr-uuid,
+          .qr-machine-id {
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            background: #f8fafc;
+            padding: 4px 5px;
+          }
+
+          .qr-uuid span,
+          .qr-machine-id span {
             display: block;
-            font-size: 9px;
+            font-size: 8px;
             font-weight: 800;
             color: #64748b;
-            letter-spacing: 0.06em;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
-            margin-bottom: 2px;
+            margin-bottom: 1px;
           }
 
-          .qr-uuid strong {
+          .qr-uuid strong,
+          .qr-machine-id strong {
             display: block;
-            font-size: 12px;
-            font-weight: 900;
-            word-break: break-all;
+            font-size: 11px;
+            line-height: 1.2;
+            font-weight: 800;
+            word-break: break-word;
           }
 
           @media print {
             body {
-              padding: 8px;
+              padding: 0;
             }
 
             .qr-grid {
               grid-template-columns: repeat(3, 1fr);
+              grid-auto-rows: calc((297mm - 16mm - 12px) / 3);
+              gap: 6px;
+            }
+
+            .qr-card:nth-child(9n + 1) {
+              page-break-before: always;
+              break-before: page;
+            }
+
+            .qr-card:first-child {
+              page-break-before: auto;
+              break-before: auto;
             }
           }
         </style>
@@ -299,7 +348,7 @@ watch(
           <p class="eyebrow">QR Code Mesin</p>
           <h3>Generate QR PIC & SPV</h3>
           <p>
-            Label cetak: "Wajib Scan" + QR + UUID. Klik QR di layar untuk buka login operator.
+            Label cetak: "WAJIB SCAN" + QR + UUID. Klik QR di layar untuk buka login operator.
           </p>
         </div>
 
@@ -358,7 +407,7 @@ watch(
             class="qr-card"
           >
             <div class="qr-notice">
-              <strong>Wajib Scan</strong>
+              <strong>WAJIB SCAN</strong>
             </div>
 
             <a
@@ -371,9 +420,15 @@ watch(
               <img :src="item.qrDataUrl" :alt="`QR ${item.uuid}`" />
             </a>
 
-            <div class="qr-uuid">
-              <span>UUID</span>
-              <strong>{{ item.uuid }}</strong>
+            <div class="qr-meta">
+              <div class="qr-uuid">
+                <span>UUID</span>
+                <strong>{{ item.uuid }}</strong>
+              </div>
+              <div class="qr-machine-id">
+                <span>Machine Id</span>
+                <strong>{{ item.machineId || "-" }}</strong>
+              </div>
             </div>
           </article>
         </div>
@@ -553,32 +608,38 @@ watch(
   border-radius: 14px;
   border: 2px solid #0f172a;
   background: #ffffff;
-  padding: 14px 12px 16px;
+  padding: 0 12px 14px;
   text-align: center;
   box-shadow: 0 12px 22px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
 }
 
 .qr-notice {
-  display: grid;
-  gap: 1px;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  margin: 0 0 10px;
+  padding: 0;
   border-bottom: 1px solid #0f172a;
 }
 
 .qr-notice strong {
   display: block;
   color: #0f172a;
-  font-size: 13px;
-  line-height: 1.2;
+  font-size: 16px;
+  line-height: 1;
   font-weight: 1000;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .qr-link {
   display: block;
   width: fit-content;
-  margin: 0 auto 12px;
+  margin: auto;
   line-height: 0;
   border-radius: 8px;
   cursor: pointer;
@@ -601,16 +662,23 @@ watch(
   height: 150px;
 }
 
-.qr-uuid {
-  margin: 0 auto;
+.qr-meta {
+  display: grid;
+  gap: 6px;
+  margin: 10px auto 0;
   max-width: 180px;
+}
+
+.qr-uuid,
+.qr-machine-id {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 8px 10px;
 }
 
-.qr-uuid span {
+.qr-uuid span,
+.qr-machine-id span {
   display: block;
   color: #64748b;
   font-size: 9px;
@@ -620,7 +688,8 @@ watch(
   margin-bottom: 3px;
 }
 
-.qr-uuid strong {
+.qr-uuid strong,
+.qr-machine-id strong {
   display: block;
   color: #0f172a;
   font-size: 12px;

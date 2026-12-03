@@ -162,7 +162,7 @@ async function handleSyncGcc(payload = {}) {
   const ok = window.confirm(
     partial
       ? `Sinkron parsial WO:\n${woNos.join(", ")}\n\n- Hanya WO di atas yang di-update\n- WO lain di Master IE tetap aman\n\nLanjutkan?`
-      : "Sinkron full dari GCC_WO_NOS di env.\n\n- Data baru: ditambah\n- Data lama: diupdate jika berubah\n- Yang tidak ada di daftar env: dihapus\n\nLanjutkan?"
+      : "Sinkron otomatis GCC:\n\n1) Ambil daftar WO dari get-wo-breakdown\n2) Tarik SMV (smv-detail-proses-wo)\n3) Update cache Master IE\n\nWO lain di luar daftar breakdown tetap aman.\nKalau breakdown gagal, fallback ke GCC_WO_NOS env.\n\nLanjutkan?"
   );
   if (!ok) return;
 

@@ -448,11 +448,31 @@ func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
 
 	partial := len(manualWOs) > 0
 	woNos := manualWOs
+	woSource := "manual"
+	startDateFrom := ""
+
 	if !partial {
-		woNos = utils.GccWoNosFromEnv()
+		// Otomatis: list WO dari get-wo-breakdown, fallback GCC_WO_NOS env.
+		startDateFrom = utils.GccWoBreakdownStartDateFrom(time.Now())
+		breakdownWOs, errBreakdown := utils.FetchGccWoNosFromBreakdown(ctx, startDateFrom)
+		if errBreakdown == nil && len(breakdownWOs) > 0 {
+			woNos = breakdownWOs
+			woSource = "breakdown"
+		} else {
+			woNos = utils.GccWoNosFromEnv()
+			woSource = "env"
+			if errBreakdown != nil {
+				// Lanjut fallback env; catat di message akhir jika env juga kosong.
+				_ = errBreakdown
+			}
+		}
 	}
 	if len(woNos) == 0 {
-		http.Error(w, "Daftar WO kosong — isi di Master IE atau GCC_WO_NOS di env", http.StatusBadRequest)
+		http.Error(
+			w,
+			"Daftar WO kosong — cek API get-wo-breakdown / GCC_WO_NOS / input Master IE",
+			http.StatusBadRequest,
+		)
 		return
 	}
 
@@ -463,7 +483,9 @@ func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var stats repository.GccSmvUpsertStats
-	if partial {
+	// Manual & breakdown: scoped upsert (WO lain di cache tetap aman).
+	// Env full legacy: replace total terhadap daftar env.
+	if partial || woSource == "breakdown" {
 		stats, err = h.Repo.UpsertGccSmvProcessFromGcc(ctx, rows, woNos...)
 	} else {
 		stats, err = h.Repo.UpsertGccSmvProcessFromGcc(ctx, rows)
@@ -474,8 +496,11 @@ func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mode := "full (env)"
-	if partial {
+	switch woSource {
+	case "manual":
 		mode = "parsial (Master IE)"
+	case "breakdown":
+		mode = fmt.Sprintf("otomatis (breakdown dari %s)", startDateFrom)
 	}
 	msg := fmt.Sprintf(
 		"Sinkron API WO %s selesai (%d WO, %d batch). Baru: %d, update: %d, dihapus: %d.",
