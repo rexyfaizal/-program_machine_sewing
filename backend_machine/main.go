@@ -202,6 +202,7 @@ func main() {
 	// Scheduler ini tiap 1 menit hitung ulang semua mesin + MERGE, membebani SQL.
 	//startLogsMachineScheduler(repo, 1*time.Minute)
 	startMachineOperatorWorkEndAutoLogoutScheduler(repo, 5*time.Minute)
+	startGccSmvAutoSyncScheduler(repo)
 	//startMachineOperatorAutoLogoutScheduler(repo, 5*time.Minute)
 
 	mux := http.NewServeMux()
@@ -262,6 +263,7 @@ func main() {
 	mux.HandleFunc("/api/process-style/import", api.ProcessStyleImport)
 	mux.HandleFunc("/api/process-style/gcc", api.ProcessStyleGccList)
 	mux.HandleFunc("/api/process-style/sync-gcc", api.ProcessStyleSyncGcc)
+	mux.HandleFunc("/api/process-style/sync-status", api.ProcessStyleSyncStatus)
 	mux.HandleFunc("/api/process-style", api.ProcessStyleCreate)
 	mux.HandleFunc("/api/process-style/", api.ProcessStyleByID)
 

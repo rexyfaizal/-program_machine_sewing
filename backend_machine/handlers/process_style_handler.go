@@ -429,6 +429,24 @@ func (h *Handler) ProcessStyleSyncGcc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !gccSmvSyncMu.TryLock() {
+		http.Error(w, "Sync Master IE sedang berjalan (otomatis/manual). Coba lagi nanti.", http.StatusConflict)
+		return
+	}
+	defer gccSmvSyncMu.Unlock()
+
+	capture := &syncCaptureWriter{ResponseWriter: w}
+	w = capture
+	started := recordGccSmvSyncStart("manual")
+	defer func() {
+		ok, message := capture.result()
+		var runErr error
+		if !ok {
+			runErr = errors.New(message)
+		}
+		recordGccSmvSyncFinish("manual", started, runErr, message)
+	}()
+
 	ctx, cancel := contextWithTimeout(r, 45*time.Minute)
 	defer cancel()
 

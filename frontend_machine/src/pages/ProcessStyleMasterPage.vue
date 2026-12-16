@@ -6,6 +6,7 @@ import ProcessStyleMachineIdImportPanel from "../components/process-style/Proces
 import ProcessStyleTable from "../components/process-style/ProcessStyleTable.vue";
 
 import {
+  getGccSyncStatus,
   getMachineSettings,
   importMachineIds,
   syncProcessStylesFromGcc,
@@ -38,8 +39,19 @@ const machineIdImportErrorMessage = ref("");
 const machineIdImportSuccessMessage = ref("");
 const machineIdImportResult = ref(null);
 
+const syncStatus = ref(null);
+
 let syncSuccessTimer = null;
 let machineIdSuccessTimer = null;
+let syncStatusTimer = null;
+
+async function loadSyncStatus() {
+  try {
+    syncStatus.value = await getGccSyncStatus();
+  } catch (err) {
+    console.warn("Gagal load status sync Master IE:", err);
+  }
+}
 
 const {
   loading,
@@ -188,16 +200,19 @@ async function handleSyncGcc(payload = {}) {
     syncErrorMessage.value = err?.message || "Gagal sinkron lokal dari GCC.";
   } finally {
     syncing.value = false;
+    loadSyncStatus();
   }
 }
 
 onMounted(async () => {
   isAdmin.value = await Promise.resolve(getInitialAdminMode());
-  await Promise.all([loadRows(), loadMachineIdTemplateRows()]);
+  await Promise.all([loadRows(), loadMachineIdTemplateRows(), loadSyncStatus()]);
+  syncStatusTimer = setInterval(loadSyncStatus, 30000);
 });
 
 onBeforeUnmount(() => {
   cleanup();
+  if (syncStatusTimer) clearInterval(syncStatusTimer);
   if (syncSuccessTimer) clearTimeout(syncSuccessTimer);
   if (machineIdSuccessTimer) clearTimeout(machineIdSuccessTimer);
 });
@@ -219,6 +234,7 @@ onBeforeUnmount(() => {
       :sync-error-message="syncErrorMessage"
       :sync-success-message="syncSuccessMessage"
       :sync-result="syncResult"
+      :sync-status="syncStatus"
       @sync="handleSyncGcc"
     />
 

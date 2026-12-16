@@ -1,7 +1,11 @@
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 const props = defineProps({
+  syncStatus: {
+    type: Object,
+    default: null,
+  },
   isAdmin: {
     type: Boolean,
     default: false,
@@ -38,6 +42,33 @@ function parseWoInput(text) {
 function onSync() {
   emit("sync", { woNos: parseWoInput(woInput.value) });
 }
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+// "2026-12-07 10:00:01" -> "07 Des 2026 10:00"
+function formatWib(text) {
+  const m = String(text || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+  if (!m) return "-";
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  return `${m[3]} ${months[Number(m[2]) - 1]} ${m[1]} ${m[4]}:${m[5]} WIB`;
+}
+
+const status = computed(() => props.syncStatus || null);
+
+const lastRunText = computed(() => {
+  const run = status.value?.lastRun;
+  if (!run) return "Belum ada sync sejak backend dinyalakan";
+  return `${run.trigger === "otomatis" ? "Otomatis" : "Manual"} · ${formatWib(run.finishedAt)} · ${run.durationSec} dtk`;
+});
+
+const scheduleText = computed(() => {
+  const s = status.value;
+  if (!s) return "-";
+  if (!s.autoEnabled) return "Nonaktif";
+  return `Tiap 1 jam, ${pad2(s.autoStartHour)}:00 - ${pad2(s.autoEndHour)}:00 WIB`;
+});
 </script>
 
 <template>
@@ -52,6 +83,43 @@ function onSync() {
           sync parsial saja.
         </p>
       </div>
+    </div>
+
+    <div v-if="status" class="sync-status">
+      <div class="sync-status-item main">
+        <span>Update terakhir data Master IE</span>
+        <strong>{{ formatWib(status.lastDataSyncedAt) }}</strong>
+        <small>{{ status.totalWo || 0 }} WO · {{ status.totalRows || 0 }} baris</small>
+      </div>
+
+      <div class="sync-status-item">
+        <span>Sync terakhir</span>
+        <strong :class="status.lastRun ? (status.lastRun.ok ? 'ok' : 'bad') : ''">
+          {{ status.lastRun ? (status.lastRun.ok ? "Berhasil" : "Gagal") : "-" }}
+        </strong>
+        <small>{{ lastRunText }}</small>
+      </div>
+
+      <div class="sync-status-item">
+        <span>Sync otomatis berikutnya</span>
+        <strong>
+          {{ status.autoEnabled && status.nextAutoSync ? formatWib(status.nextAutoSync) : "-" }}
+        </strong>
+        <small>{{ scheduleText }}</small>
+      </div>
+
+      <div v-if="status.running" class="sync-status-item running">
+        <span>Sedang berjalan</span>
+        <strong>{{ status.runningTrigger === "otomatis" ? "Otomatis" : "Manual" }}</strong>
+        <small>Mulai {{ formatWib(status.runningSince) }}</small>
+      </div>
+    </div>
+
+    <div
+      v-if="status && status.lastRun && !status.lastRun.ok"
+      class="alert error"
+    >
+      Sync terakhir gagal: {{ status.lastRun.message }}
     </div>
 
     <label class="wo-field">
@@ -100,6 +168,60 @@ function onSync() {
 <style scoped>
 .gcc-sync-card {
   grid-column: 1 / -1;
+}
+
+.sync-status {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.sync-status-item {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.sync-status-item.main {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.sync-status-item.running {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.sync-status-item span {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.sync-status-item strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.sync-status-item strong.ok {
+  color: #15803d;
+}
+
+.sync-status-item strong.bad {
+  color: #b91c1c;
+}
+
+.sync-status-item small {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
 }
 
 .wo-field {

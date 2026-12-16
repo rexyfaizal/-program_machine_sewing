@@ -12,8 +12,11 @@ import {
   isUsingProcessName,
   resolveMachineProsesId,
   resolveMachineStyleName,
-  statusClass,
 } from "../../utils/machineTableFormat";
+import {
+  getMachineStatusClass,
+  getMachineStatusText,
+} from "../../utils/machineStatus";
 import { parseLocationParts } from "../../utils/gm3Shift";
 
 function getBranchLabel(machine) {
@@ -904,10 +907,10 @@ onBeforeUnmount(() => {
                     >
                       {{ op.shiftTag }}
                     </span>
-                  </strong>
+              </strong>
                   <small v-if="op.subText" class="operator-sub">
                     {{ op.subText }}
-                  </small>
+              </small>
                 </div>
               </template>
 
@@ -939,10 +942,13 @@ onBeforeUnmount(() => {
               {{ Number(m.productivity || 0).toFixed(2) }}%
             </td>
 
-            <td v-if="showCol('status')">
-              <span class="badge" :class="statusClass(m.status)">
-                {{ m.status || "BAD" }}
-              </span>
+            <td v-if="showCol('status')" class="center status-dot-cell">
+              <span
+                class="status-dot"
+                :class="getMachineStatusClass(m)"
+                :title="getMachineStatusText(m)"
+                :aria-label="getMachineStatusText(m)"
+              ></span>
             </td>
 
             <td v-if="showCol('runtime')" class="center time-cell">
@@ -1076,10 +1082,10 @@ onBeforeUnmount(() => {
                     >
                       {{ op.shiftTag }}
                     </span>
-                  </strong>
+              </strong>
                   <small v-if="op.subText" class="operator-sub">
                     {{ op.subText }}
-                  </small>
+              </small>
                 </div>
               </template>
 
@@ -1126,10 +1132,13 @@ onBeforeUnmount(() => {
               {{ Number(m.productivity || 0).toFixed(2) }}%
             </td>
 
-            <td v-if="showCol('status')" class="center">
-              <span class="badge" :class="statusClass(m.status)">
-                {{ m.status || "BAD" }}
-              </span>
+            <td v-if="showCol('status')" class="center status-dot-cell">
+              <span
+                class="status-dot"
+                :class="getMachineStatusClass(m)"
+                :title="getMachineStatusText(m)"
+                :aria-label="getMachineStatusText(m)"
+              ></span>
             </td>
 
             <td v-if="showCol('grafik')" class="center">

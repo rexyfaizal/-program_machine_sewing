@@ -504,6 +504,44 @@ func (r *Repository) CountGccSmvProcess(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// GccSmvSyncInfo = ringkasan isi cache Master IE (waktu sync terakhir dari DB).
+type GccSmvSyncInfo struct {
+	LastSyncedAtUTC time.Time
+	TotalRows       int
+	TotalWo         int
+}
+
+func (r *Repository) GetGccSmvSyncInfo(ctx context.Context) (GccSmvSyncInfo, error) {
+	var info GccSmvSyncInfo
+	if err := r.EnsureGccSmvProcessSchema(ctx); err != nil {
+		return info, err
+	}
+
+	var last sql.NullTime
+	err := r.DB.QueryRowContext(ctx, `
+SELECT
+	MAX(synced_at),
+	COUNT(1),
+	COUNT(DISTINCT LOWER(LTRIM(RTRIM(wo_no))))
+FROM dbo.gcc_smv_process;
+`).Scan(&last, &info.TotalRows, &info.TotalWo)
+	if err != nil {
+		return info, err
+	}
+
+	if last.Valid {
+		// synced_at disimpan sebagai waktu UTC (time.Now().UTC() saat upsert).
+		t := last.Time
+		info.LastSyncedAtUTC = time.Date(
+			t.Year(), t.Month(), t.Day(),
+			t.Hour(), t.Minute(), t.Second(), t.Nanosecond(),
+			time.UTC,
+		)
+	}
+
+	return info, nil
+}
+
 func gccSmvProsesLookupKey(style, namaProses string) string {
 	return strings.ToLower(strings.TrimSpace(style)) + "|" + strings.ToLower(strings.TrimSpace(namaProses))
 }

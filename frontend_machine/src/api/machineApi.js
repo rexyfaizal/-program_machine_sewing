@@ -677,6 +677,11 @@ export async function syncProcessStylesFromGcc(woNos = []) {
   return await readResponse(res);
 }
 
+export async function getGccSyncStatus() {
+  const res = await fetch("/api/process-style/sync-status");
+  return await readResponse(res);
+}
+
 export async function getProcessStyleGccList({ page = 1, limit = 20, q = "" } = {}) {
   const params = new URLSearchParams();
   params.set("page", String(Math.max(1, Number(page) || 1)));
