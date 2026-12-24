@@ -96,6 +96,7 @@ const emit = defineEmits([
   "update:statusValue",
   "dateChange",
   "download",
+  "open-qr",
   "toggle-column-picker",
   "close-column-picker",
   "toggle-column",
@@ -382,14 +383,25 @@ const rangeLabel = computed(() => {
       @show-all="emit('show-all-columns')"
     />
 
-    <button
-      type="button"
-      class="download-btn"
-      :disabled="props.loading"
-      @click="emit('download')"
-    >
-      Export Excel
-    </button>
+    <div class="toolbar-actions">
+      <button
+        v-if="props.showActions"
+        type="button"
+        class="qr-btn"
+        @click="emit('open-qr')"
+      >
+        Generate QR Mesin
+      </button>
+
+      <button
+        type="button"
+        class="download-btn"
+        :disabled="props.loading"
+        @click="emit('download')"
+      >
+        Export Excel
+      </button>
+    </div>
   </div>
   <p class="range-line">Range: {{ rangeLabel }}</p>
 </template>

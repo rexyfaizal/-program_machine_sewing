@@ -15,8 +15,14 @@ func (r *Repository) GetProductionStats(ctx context.Context, tableName string, s
 		return models.ProductionStats{}, fmt.Errorf("nama tabel tidak aman: %s", tableName)
 	}
 
+	if err := r.ensureMasterIeStandarOnce(ctx); err != nil {
+		return models.ProductionStats{}, err
+	}
+
+	// Output = SUM(ProcCounts x Output per Cycle Master IE), fallback x1.
+	// Complete / Incomplete / Cycles tetap hitungan siklus (tidak dibobot).
 	query := fmt.Sprintf(`
-WITH src AS (
+WITH src0 AS (
     SELECT
         ISNULL(CONVERT(nvarchar(500), FileName), '-') AS FileName,
         TRY_CONVERT(int, ProcCounts) AS ProcCountsInt,
@@ -27,13 +33,19 @@ WITH src AS (
     FROM dbo.[%s]
     WHERE TRY_CONVERT(datetime2, StartTime) >= TRY_CONVERT(datetime2, @start_time)
       AND TRY_CONVERT(datetime2, StartTime) < TRY_CONVERT(datetime2, @end_time)
+), src AS (
+    SELECT src0.*,
+        CAST(` + outputWeightExprSQL + ` AS DECIMAL(18, 4)) AS Weight,
+        CAST(` + outputStdExprSQL + ` AS DECIMAL(18, 4)) AS Std
+    FROM src0
+    %s
 ), agg AS (
     SELECT
         ISNULL(SUM(ISNULL(ProcTimeBig, 0)), 0) AS ProcSec,
         ISNULL(SUM(CASE
             WHEN ProcCountsInt = 1 AND EndStitchInt = FileStitchesInt
             THEN ISNULL(ProcTimeBig, 0) ELSE 0 END), 0) AS OkProcSec,
-        ISNULL(SUM(CASE WHEN ProcCountsInt IS NULL THEN 0 ELSE ProcCountsInt END), 0) AS Output,
+        CAST(ROUND(ISNULL(SUM(CASE WHEN ProcCountsInt IS NULL THEN 0 ELSE ProcCountsInt * Weight END), 0), 0) AS BIGINT) AS Output,
         COUNT(1) AS Cycles,
         ISNULL(SUM(CASE
             WHEN ProcCountsInt = 1 AND EndStitchInt = FileStitchesInt THEN 1 ELSE 0 END), 0) AS Complete,
@@ -45,6 +57,9 @@ WITH src AS (
         ISNULL(MAX(ISNULL(ProcTimeBig, 0)), 0) AS MaxCycle,
         ISNULL(SUM(CASE WHEN ISNULL(ProcTimeBig, 0) >= 300 THEN 1 ELSE 0 END), 0) AS SlowCycles,
         COUNT(DISTINCT NULLIF(FileName, '')) AS UniqueFiles,
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL THEN CAST(ISNULL(ProcTimeBig, 0) AS float) / CAST(Std AS float) ELSE 0 END), 0) AS StdRumus1,
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL THEN CAST(ISNULL(ProcCountsInt, 0) AS float) * CAST(Weight AS float) ELSE 0 END), 0) AS StdOutput,
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL THEN 1 ELSE 0 END), 0) AS StdCycles,
         MIN(StartDT) AS FirstProcess,
         MAX(StartDT) AS LastProcess
     FROM src
@@ -68,10 +83,13 @@ SELECT
         GROUP BY s.FileName
         ORDER BY COUNT(1) DESC, s.FileName ASC
     ), '-') AS TopFile,
+    agg.StdRumus1,
+    agg.StdOutput,
+    agg.StdCycles,
     agg.FirstProcess,
     agg.LastProcess
 FROM agg;
-`, tableName)
+`, tableName, outputWeightApplySQL)
 
 	var ps models.ProductionStats
 	var first sql.NullTime
@@ -80,6 +98,7 @@ FROM agg;
 	err := r.DB.QueryRowContext(ctx, query,
 		sql.Named("start_time", formatNaiveDateTime(start)),
 		sql.Named("end_time", formatNaiveDateTime(end)),
+		sql.Named("machine_uuid", machineUUIDFromTable(tableName)),
 	).Scan(
 		&ps.ProcSec,
 		&ps.OkProcSec,
@@ -93,6 +112,9 @@ FROM agg;
 		&ps.SlowCycles,
 		&ps.UniqueFiles,
 		&ps.TopFile,
+		&ps.StdRumus1,
+		&ps.StdOutput,
+		&ps.StdCycles,
 		&first,
 		&last,
 	)

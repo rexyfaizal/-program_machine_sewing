@@ -15,6 +15,12 @@ type ProductionStats struct {
 	TopFile      string
 	FirstProcess string
 	LastProcess  string
+
+	// Bahan Utilisasi berbasis Standart Time Sewing (Master IE).
+	// Hanya siklus yang prosesnya punya Standar yang dihitung.
+	StdRumus1 float64 // Rumus 1 = SUM(ProcTime / Standar)
+	StdOutput float64 // SUM(ProcCounts x O/C) pada siklus yang punya Standar
+	StdCycles int64   // jumlah siklus yang punya Standar
 }
 
 type ProductivityRow struct {
@@ -43,6 +49,15 @@ type ProductivityRow struct {
 	ProductivityPct float64 `json:"productivityPct"`
 	Status          string  `json:"status"`
 	MainSource      string  `json:"mainSource"`
+
+	// Sumber rumus Utilisasi: "standar" (Standart Time Sewing) | "runtime" (Process / Runtime).
+	UtilisasiSource    string `json:"utilisasiSource"`
+	UtilisasiAvailable bool   `json:"utilisasiAvailable"`
+	// Rumus 1 = Total Proc / Standart Time Sewing (angka bantu, 0 kalau tidak dihitung).
+	StdProc float64 `json:"stdProc"`
+	// Output (ProcCounts x O/C) pada siklus yang punya Standar = pembagi Rumus 1.
+	// Dikirim supaya ringkasan rentang tanggal bisa menjumlah: SUM(StdProc) / SUM(StdOutput).
+	StdOutput float64 `json:"stdOutput"`
 
 	ProcSec    int64   `json:"procSec"`
 	ProcHours  float64 `json:"procHours"`

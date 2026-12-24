@@ -1013,10 +1013,27 @@ export function useDashboard() {
 
       const lossTime = Math.max(0, adjusted.runtime - effectiveProcTime);
 
-      const productivity =
+      // Utilisasi: rumus Standart Time Sewing (dari backend) bila tersedia,
+      // selain itu Process Time ÷ Runtime. Tanpa Standar (mode standar) -> "-".
+      const utilisasiSource = String(
+        getVal(row, "utilisasiSource") || "runtime"
+      ).trim();
+      const utilisasiAvailable = getVal(row, "utilisasiAvailable") !== false;
+      const stdProc = toNumber(getVal(row, "stdProc") || 0);
+      const stdOutput = toNumber(getVal(row, "stdOutput") || 0);
+
+      let productivity =
         adjusted.runtime > 0
           ? Math.min((effectiveProcTime / adjusted.runtime) * 100, 100)
           : 0;
+      if (utilisasiSource === "standar") {
+        productivity = Math.min(
+          toNumber(getVal(row, "productivityPct", "ProductivityPct") || 0),
+          100
+        );
+      } else if (!utilisasiAvailable) {
+        productivity = 0;
+      }
 
       const output = toNumber(getVal(row, "output", "Output") || 0);
       const cycles = toNumber(getVal(row, "cycles", "Cycles") || 0);
@@ -1071,7 +1088,13 @@ export function useDashboard() {
 
         productivity,
         productivityPct: productivity,
-        status: getProductivityStatus(productivity),
+        status: utilisasiAvailable
+          ? getProductivityStatus(productivity)
+          : "NO_STD",
+        utilisasiAvailable,
+        utilisasiSource,
+        stdProc,
+        stdOutput,
 
         output,
         cycles,
@@ -1298,6 +1321,9 @@ export function useDashboard() {
         lossTimeHours: Number((lossTime / 3600).toFixed(2)),
         productivity,
         productivityPct: productivity,
+        utilisasiAvailable: item.utilisasiAvailable !== false,
+        stdProc: Number(item.totalStdProc || 0),
+        stdOutput: Number(item.totalStdOutput || 0),
         status: item.status || getProductivityStatus(productivity),
         output,
         cycles: 0,

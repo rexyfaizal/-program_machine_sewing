@@ -184,6 +184,9 @@ func main() {
 		if err := repo.EnsureGccSmvProcessSchema(ctx); err != nil {
 			log.Println("Peringatan ensure schema gcc_smv_process:", err)
 		}
+		if err := repo.EnsureMasterIeStandarSchema(ctx); err != nil {
+			log.Println("Peringatan ensure schema master_ie_standar:", err)
+		}
 		if err := repo.EnsureMachineOperatorSessionSchema(ctx); err != nil {
 			log.Println("Peringatan ensure schema machine_operator_sessions.wo_no:", err)
 		}
@@ -262,8 +265,12 @@ func main() {
 	mux.HandleFunc("/api/process-style/list", api.ProcessStyleList)
 	mux.HandleFunc("/api/process-style/import", api.ProcessStyleImport)
 	mux.HandleFunc("/api/process-style/gcc", api.ProcessStyleGccList)
+	mux.HandleFunc("/api/process-style/gcc/filter-options", api.ProcessStyleGccFilterOptions)
 	mux.HandleFunc("/api/process-style/sync-gcc", api.ProcessStyleSyncGcc)
 	mux.HandleFunc("/api/process-style/sync-status", api.ProcessStyleSyncStatus)
+	mux.HandleFunc("/api/master-ie/standar/template", api.MasterIeStandarTemplate)
+	mux.HandleFunc("/api/master-ie/standar/import", api.MasterIeStandarImport)
+	mux.HandleFunc("/api/master-ie/standar/save", api.MasterIeStandarSave)
 	mux.HandleFunc("/api/process-style", api.ProcessStyleCreate)
 	mux.HandleFunc("/api/process-style/", api.ProcessStyleByID)
 

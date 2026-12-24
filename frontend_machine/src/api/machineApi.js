@@ -682,14 +682,79 @@ export async function getGccSyncStatus() {
   return await readResponse(res);
 }
 
-export async function getProcessStyleGccList({ page = 1, limit = 20, q = "" } = {}) {
+export async function getMasterIeStandarTemplate() {
+  const res = await fetch("/api/master-ie/standar/template");
+  return await readResponse(res);
+}
+
+export async function saveMasterIeStandar({ namaProses, standar, targetan }) {
+  const name = String(namaProses || "").trim();
+  if (!name) throw new Error("Nama proses wajib diisi.");
+
+  const res = await fetch("/api/master-ie/standar/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      namaProses: name,
+      standar: standar ?? null,
+      targetan: targetan ?? null,
+    }),
+  });
+  return await readResponse(res);
+}
+
+export async function importMasterIeStandar(rows) {
+  const payloadRows = (Array.isArray(rows) ? rows : [])
+    .map((row) => ({
+      namaProses: String(row?.namaProses || "").trim(),
+      standar: row?.standar ?? null,
+      targetan: row?.targetan ?? null,
+      excelRow: Number(row?.excelRowNumber || row?.excelRow || 0) || 0,
+    }))
+    .filter((row) => row.namaProses);
+
+  if (!payloadRows.length) {
+    throw new Error("Tidak ada baris STANDAR/TARGETAN yang valid untuk diimport.");
+  }
+
+  const res = await fetch("/api/master-ie/standar/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rows: payloadRows }),
+  });
+  return await readResponse(res);
+}
+
+export async function getProcessStyleGccList({
+  page = 1,
+  limit = 20,
+  q = "",
+  filters = {},
+} = {}) {
   const params = new URLSearchParams();
   params.set("page", String(Math.max(1, Number(page) || 1)));
   params.set("limit", String(Math.max(1, Number(limit) || 20)));
   const keyword = String(q || "").trim();
   if (keyword) params.set("q", keyword);
 
+  for (const key of ["wo", "style", "buyer", "mesin", "proses", "status"]) {
+    const value = String(filters?.[key] ?? "").trim();
+    if (value && !(key === "status" && value === "all")) {
+      params.set(key, value);
+    }
+  }
+
   const res = await fetch(`/api/process-style/gcc?${params.toString()}`);
+  return await readResponse(res);
+}
+
+export async function getProcessStyleGccFilterOptions(wo = "") {
+  const params = new URLSearchParams();
+  const value = String(wo || "").trim();
+  if (value) params.set("wo", value);
+
+  const qs = params.toString();
+  const res = await fetch(`/api/process-style/gcc/filter-options${qs ? `?${qs}` : ""}`);
   return await readResponse(res);
 }
 

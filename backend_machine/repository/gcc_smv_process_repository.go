@@ -361,11 +361,14 @@ func nullInt64(value int64) any {
 
 func (r *Repository) ListGccSmvProcess(
 	ctx context.Context,
-	q string,
+	filter models.GccSmvListFilter,
 	page int,
 	limit int,
 ) ([]models.GccSmvFlatRow, int, error) {
 	if err := r.EnsureGccSmvProcessSchema(ctx); err != nil {
+		return nil, 0, err
+	}
+	if err := r.EnsureMasterIeStandarSchema(ctx); err != nil {
 		return nil, 0, err
 	}
 	if page <= 0 {
@@ -374,66 +377,56 @@ func (r *Repository) ListGccSmvProcess(
 	if limit <= 0 {
 		limit = 20
 	}
-	q = strings.TrimSpace(q)
 	offset := (page - 1) * limit
+
+	whereSQL, whereArgs := buildGccSmvListWhere(filter)
 
 	countQuery := `
 SELECT COUNT(1)
-FROM dbo.gcc_smv_process
-WHERE
-	@q = ''
-	OR wo_no LIKE '%' + @q + '%'
-	OR style LIKE '%' + @q + '%'
-	OR nama_proses LIKE '%' + @q + '%'
-	OR ISNULL(proses_id, '') LIKE '%' + @q + '%'
-	OR ISNULL(buyer, '') LIKE '%' + @q + '%'
-	OR ISNULL(item, '') LIKE '%' + @q + '%'
-	OR ISNULL(mesin, '') LIKE '%' + @q + '%';
-`
+FROM dbo.gcc_smv_process g
+LEFT JOIN dbo.master_ie_standar m
+	ON m.nama_proses_key = LOWER(LTRIM(RTRIM(g.nama_proses)))
+` + whereSQL + `;`
 
 	var total int
-	if err := r.DB.QueryRowContext(ctx, countQuery, sql.Named("q", q)).Scan(&total); err != nil {
+	if err := r.DB.QueryRowContext(ctx, countQuery, whereArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
 	listQuery := `
 SELECT
-	ISNULL(wo_no, ''),
-	ISNULL(header_id, 0),
-	ISNULL(tanggal, ''),
-	ISNULL(buyer, ''),
-	style,
-	ISNULL(item, ''),
-	nama_proses,
-	ISNULL(proses_id, ''),
-	CAST(cycle_time AS FLOAT),
-	CAST(ISNULL(smv_minute, 0) AS FLOAT),
-	CAST(ISNULL(output_per_h, 0) AS FLOAT),
-	ISNULL(mesin, '')
-FROM dbo.gcc_smv_process
-WHERE
-	@q = ''
-	OR wo_no LIKE '%' + @q + '%'
-	OR style LIKE '%' + @q + '%'
-	OR nama_proses LIKE '%' + @q + '%'
-	OR ISNULL(proses_id, '') LIKE '%' + @q + '%'
-	OR ISNULL(buyer, '') LIKE '%' + @q + '%'
-	OR ISNULL(item, '') LIKE '%' + @q + '%'
-	OR ISNULL(mesin, '') LIKE '%' + @q + '%'
+	ISNULL(g.wo_no, ''),
+	ISNULL(g.header_id, 0),
+	ISNULL(g.tanggal, ''),
+	ISNULL(g.buyer, ''),
+	g.style,
+	ISNULL(g.item, ''),
+	g.nama_proses,
+	ISNULL(g.proses_id, ''),
+	CAST(g.cycle_time AS FLOAT),
+	CAST(ISNULL(g.smv_minute, 0) AS FLOAT),
+	CAST(ISNULL(g.output_per_h, 0) AS FLOAT),
+	ISNULL(g.mesin, ''),
+	CAST(m.standar AS FLOAT),
+	CAST(m.targetan AS FLOAT)
+FROM dbo.gcc_smv_process g
+LEFT JOIN dbo.master_ie_standar m
+	ON m.nama_proses_key = LOWER(LTRIM(RTRIM(g.nama_proses)))
+` + whereSQL + `
 ORDER BY
-	wo_no,
-	TRY_CONVERT(date, NULLIF(LTRIM(RTRIM(tanggal)), '')) DESC,
-	id DESC
+	g.wo_no,
+	TRY_CONVERT(date, NULLIF(LTRIM(RTRIM(g.tanggal)), '')) DESC,
+	g.id DESC
 OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
 `
 
-	rows, err := r.DB.QueryContext(
-		ctx,
-		listQuery,
-		sql.Named("q", q),
+	listArgs := append([]any{}, whereArgs...)
+	listArgs = append(listArgs,
 		sql.Named("offset", offset),
 		sql.Named("limit", limit),
 	)
+
+	rows, err := r.DB.QueryContext(ctx, listQuery, listArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -442,6 +435,7 @@ OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
 	out := make([]models.GccSmvFlatRow, 0, limit)
 	for rows.Next() {
 		var item models.GccSmvFlatRow
+		var standar, targetan sql.NullFloat64
 		if err := rows.Scan(
 			&item.WoNo,
 			&item.HeaderID,
@@ -455,8 +449,18 @@ OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;
 			&item.SmvMinute,
 			&item.OutputPerH,
 			&item.Mesin,
+			&standar,
+			&targetan,
 		); err != nil {
 			return nil, 0, err
+		}
+		if standar.Valid {
+			v := standar.Float64
+			item.Standar = &v
+		}
+		if targetan.Valid {
+			v := targetan.Float64
+			item.Targetan = &v
 		}
 		out = append(out, item)
 	}

@@ -664,21 +664,6 @@ onUnmounted(() => {
 
     <KpiCards :summary="summary" />
 
-    <section v-if="isAdmin" class="qr-action-panel">
-      <div>
-        <h3>QR Code Mesin</h3>
-
-        <p>
-          Generate QR semua mesin untuk login operator dan menu keterangan
-          operator.
-        </p>
-      </div>
-
-      <button type="button" class="btn-qr" @click="openQrModal">
-        Generate QR Mesin
-      </button>
-    </section>
-
     <MachineTable
       v-model:selected-date="startDate"
       v-model:start-date="startDate"
@@ -697,6 +682,7 @@ onUnmounted(() => {
       :show-actions="isAdmin"
       @date-change="refreshDashboardByDate"
       @download="downloadExcel"
+      @open-qr="openQrModal"
       @edit="openEditModal"
       @chart="openChartModal"
       @ask-ai="handleTableAskAi"
@@ -807,69 +793,5 @@ onUnmounted(() => {
   color: #b91c1c;
   background: linear-gradient(135deg, #fff7f7, #fee2e2);
   border-color: #fecaca;
-}
-
-.qr-action-panel {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 18px;
-  padding: 18px 20px;
-  border-radius: 22px;
-  background: linear-gradient(135deg, #eff6ff, #ffffff);
-  border: 1px solid #bfdbfe;
-  box-shadow: 0 14px 28px rgba(15, 23, 42, 0.05);
-}
-
-.qr-action-panel h3 {
-  margin: 0;
-  color: #0f172a;
-  font-size: 18px;
-  letter-spacing: -0.02em;
-}
-
-.qr-action-panel p {
-  margin: 5px 0 0;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.btn-qr {
-  border: 0;
-  border-radius: 15px;
-  padding: 13px 18px;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 1000;
-  cursor: pointer;
-  white-space: nowrap;
-  box-shadow: 0 14px 24px rgba(37, 99, 235, 0.24);
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    filter 0.2s ease;
-}
-
-.btn-qr:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.03);
-  box-shadow: 0 18px 28px rgba(37, 99, 235, 0.3);
-}
-
-.btn-qr:active {
-  transform: translateY(0);
-}
-
-@media (max-width: 760px) {
-  .qr-action-panel {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .btn-qr {
-    width: 100%;
-  }
 }
 </style>

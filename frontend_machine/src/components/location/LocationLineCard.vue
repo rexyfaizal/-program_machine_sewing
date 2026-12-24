@@ -171,6 +171,7 @@ function downTimeSec(machine) {
 }
 
 function productivityText(machine) {
+  if (machine?.utilisasiAvailable === false) return "-";
   return `${toNumber(machine?.productivity).toFixed(2)}%`;
 }
 

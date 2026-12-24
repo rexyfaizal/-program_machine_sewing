@@ -53,6 +53,10 @@ export function buildProcessDetailExportRows(
     "Proc Time": String(event?.procTime || "00:00"),
     "Proc (detik)": Number(event?.procSec || 0),
     Count: Number(event?.procCounts || 0),
+    Output: Number.isFinite(Number(event?.output))
+      ? Number(event.output)
+      : Number(event?.procCounts || 0),
+    "Output per Cycle": Number(event?.outputPerCycle || 1),
     Stitch: stitchText(event),
     "Node Distance": Number(event?.nodeDistance || 0),
     SPM: Number(event?.spm || 0),
@@ -62,6 +66,7 @@ export function buildProcessDetailExportRows(
 
   const totalGapSec = sumDurationSec(list, "gapSec");
   const totalLossSec = sumDurationSec(list, "lossTimeSec");
+  const totalOutput = rows.reduce((sum, row) => sum + (Number(row.Output) || 0), 0);
 
   rows.push({
     No: "",
@@ -78,6 +83,8 @@ export function buildProcessDetailExportRows(
     "Proc Time": "",
     "Proc (detik)": "",
     Count: "",
+    Output: totalOutput,
+    "Output per Cycle": "",
     Stitch: "",
     "Node Distance": "",
     SPM: "",
@@ -119,6 +126,8 @@ export function exportProcessDetailExcel({
     { wch: 12 },
     { wch: 12 },
     { wch: 8 },
+    { wch: 10 },
+    { wch: 16 },
     { wch: 12 },
     { wch: 14 },
     { wch: 10 },

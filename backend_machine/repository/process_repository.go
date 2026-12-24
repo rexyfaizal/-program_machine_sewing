@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -16,24 +17,42 @@ func (r *Repository) GetProcessEvents(ctx context.Context, tableName string, sta
 		return nil, nil, nil, fmt.Errorf("nama tabel tidak aman: %s", tableName)
 	}
 
+	if err := r.ensureMasterIeStandarOnce(ctx); err != nil {
+		return nil, nil, nil, err
+	}
+
 	query := fmt.Sprintf(`
+WITH src0 AS (
+    SELECT
+        ISNULL(CONVERT(nvarchar(500), FileName), '-') AS FileName,
+        ISNULL(TRY_CONVERT(bigint, ProcCounts), 0) AS ProcCountsInt,
+        ISNULL(TRY_CONVERT(bigint, ProcTime), 0) AS ProcTimeBig,
+        ISNULL(TRY_CONVERT(bigint, EndStitch), 0) AS EndStitchInt,
+        ISNULL(TRY_CONVERT(bigint, FileStitches), 0) AS FileStitchesInt,
+        ISNULL(TRY_CONVERT(bigint, NodeDistance), 0) AS NodeDistanceInt,
+        TRY_CONVERT(datetime2, StartTime) AS StartDT
+    FROM dbo.[%s]
+    WHERE TRY_CONVERT(datetime2, StartTime) >= @start_time
+      AND TRY_CONVERT(datetime2, StartTime) < @end_time
+)
 SELECT
-    ISNULL(CONVERT(nvarchar(500), FileName), '-') AS FileName,
-    ISNULL(TRY_CONVERT(bigint, ProcCounts), 0) AS ProcCountsInt,
-    ISNULL(TRY_CONVERT(bigint, ProcTime), 0) AS ProcTimeBig,
-    ISNULL(TRY_CONVERT(bigint, EndStitch), 0) AS EndStitchInt,
-    ISNULL(TRY_CONVERT(bigint, FileStitches), 0) AS FileStitchesInt,
-    ISNULL(TRY_CONVERT(bigint, NodeDistance), 0) AS NodeDistanceInt,
-    TRY_CONVERT(datetime2, StartTime) AS StartDT
-FROM dbo.[%s]
-WHERE TRY_CONVERT(datetime2, StartTime) >= @start_time
-  AND TRY_CONVERT(datetime2, StartTime) < @end_time
-ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
-`, tableName)
+    src0.FileName,
+    src0.ProcCountsInt,
+    src0.ProcTimeBig,
+    src0.EndStitchInt,
+    src0.FileStitchesInt,
+    src0.NodeDistanceInt,
+    src0.StartDT,
+    CAST(` + outputWeightExprSQL + ` AS FLOAT) AS Weight
+FROM src0
+%s
+ORDER BY src0.StartDT ASC;
+`, tableName, outputWeightApplySQL)
 
 	rows, err := r.DB.QueryContext(ctx, query,
 		sql.Named("start_time", start),
 		sql.Named("end_time", end),
+		sql.Named("machine_uuid", machineUUIDFromTable(tableName)),
 	)
 	if err != nil {
 		return nil, nil, nil, err
@@ -42,7 +61,7 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 
 	type groupAcc struct {
 		FileName     string
-		Output       int64
+		Output       float64
 		Cycles       int64
 		Complete     int64
 		Incomplete   int64
@@ -55,7 +74,7 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 	type hourAcc struct {
 		Hour    string
 		ProcSec int64
-		Output  int64
+		Output  float64
 		Cycles  int64
 	}
 
@@ -73,10 +92,17 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 		var fileStitches int64
 		var nodeDistance int64
 		var startDT sql.NullTime
+		var weight sql.NullFloat64
 
-		if err := rows.Scan(&fileName, &procCounts, &procSec, &endStitch, &fileStitches, &nodeDistance, &startDT); err != nil {
+		if err := rows.Scan(&fileName, &procCounts, &procSec, &endStitch, &fileStitches, &nodeDistance, &startDT, &weight); err != nil {
 			return nil, nil, nil, err
 		}
+
+		outputPerCycle := 1.0
+		if weight.Valid && weight.Float64 > 0 {
+			outputPerCycle = weight.Float64
+		}
+		weightedOutput := float64(procCounts) * outputPerCycle
 
 		if !startDT.Valid {
 			continue
@@ -109,6 +135,8 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 			ProcSec:        procSec,
 			ProcTime:       utils.FormatDuration(procSec),
 			ProcCounts:     procCounts,
+			OutputPerCycle: outputPerCycle,
+			Output:         weightedOutput,
 			EndStitch:      endStitch,
 			FileStitches:   fileStitches,
 			NodeDistance:   nodeDistance,
@@ -129,7 +157,7 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 			groups[fileName] = g
 		}
 
-		g.Output += procCounts
+		g.Output += weightedOutput
 		g.Cycles++
 		g.ProcSec += procSec
 
@@ -162,7 +190,7 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 		}
 
 		h.ProcSec += procSec
-		h.Output += procCounts
+		h.Output += weightedOutput
 		h.Cycles++
 	}
 
@@ -180,7 +208,7 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 
 		groupList = append(groupList, models.ProcessGroup{
 			FileName:     g.FileName,
-			Output:       g.Output,
+			Output:       int64(math.Round(g.Output)),
 			Cycles:       g.Cycles,
 			Complete:     g.Complete,
 			Incomplete:   g.Incomplete,
@@ -208,7 +236,7 @@ ORDER BY TRY_CONVERT(datetime2, StartTime) ASC;
 			Hour:     h.Hour,
 			ProcSec:  h.ProcSec,
 			ProcTime: utils.FormatDuration(h.ProcSec),
-			Output:   h.Output,
+			Output:   int64(math.Round(h.Output)),
 			Cycles:   h.Cycles,
 		})
 	}

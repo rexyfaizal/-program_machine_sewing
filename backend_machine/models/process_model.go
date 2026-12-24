@@ -8,6 +8,8 @@ type ProcessCycle struct {
 	ProcSec        int64   `json:"procSec"`
 	ProcTime       string  `json:"procTime"`
 	ProcCounts     int64   `json:"procCounts"`
+	OutputPerCycle float64 `json:"outputPerCycle"` // dari Master IE (fallback 1)
+	Output         float64 `json:"output"`         // ProcCounts x OutputPerCycle
 	EndStitch      int64   `json:"endStitch"`
 	FileStitches   int64   `json:"fileStitches"`
 	NodeDistance   int64   `json:"nodeDistance"`

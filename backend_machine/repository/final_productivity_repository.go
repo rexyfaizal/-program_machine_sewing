@@ -227,6 +227,7 @@ func (r *Repository) GetMachineProductivityFinal(
 	row.ProductivityPct = utils.Round2(pct)
 	row.Status = utils.StatusFromPct(row.ProductivityPct)
 	row.Category = row.Status
+	applyUtilisasiStandar(&row, ps)
 	row.ProductiveSeconds = row.ProcSec
 	row.ProductiveHours = row.ProcHours
 

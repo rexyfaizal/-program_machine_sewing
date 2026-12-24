@@ -1079,10 +1079,26 @@ export function extractProductivityMetrics(row) {
   const procTime = adjusted.procTime;
 
   const lossTime = Math.max(0, adjusted.runtime - procTime);
-  const productivity =
+  let productivity =
     adjusted.runtime > 0
       ? Math.min((procTime / adjusted.runtime) * 100, 100)
       : 0;
+
+  // Utilisasi berbasis Standart Time Sewing (dihitung backend; mode hybrid/standar).
+  const utilSource = String(getVal(row, "utilisasiSource") || "").trim();
+  const utilAvailableRaw = getVal(row, "utilisasiAvailable");
+  const utilAvailable = utilAvailableRaw === false ? false : true;
+  const stdProc = toNumber(getVal(row, "stdProc") || 0);
+  const stdOutput = toNumber(getVal(row, "stdOutput") || 0);
+
+  if (utilSource === "standar") {
+    productivity = Math.min(
+      toNumber(getVal(row, "productivityPct", "productivity_pct") || 0),
+      100
+    );
+  } else if (!utilAvailable) {
+    productivity = 0;
+  }
 
   return {
     runtime: adjusted.runtime,
@@ -1093,7 +1109,10 @@ export function extractProductivityMetrics(row) {
       getVal(row, "avgCycle", "AvgCycle", "avgCT", "AvgCT") || 0
     ),
     productivity: Number(productivity.toFixed(2)),
-    status: statusFromProductivity(productivity),
+    status: utilAvailable ? statusFromProductivity(productivity) : "NO_STD",
+    stdProc,
+    stdOutput,
+    utilisasiAvailable: utilAvailable,
   };
 }
 
@@ -1344,7 +1363,10 @@ export function normalizeRangeItem(
     output,
     avgCT,
     productivity: Number(productivity.toFixed(2)),
-    status: statusFromProductivity(productivity),
+    status: metrics.status || statusFromProductivity(productivity),
+    stdProc: toNumber(metrics.stdProc),
+    stdOutput: toNumber(metrics.stdOutput),
+    utilisasiAvailable: metrics.utilisasiAvailable !== false,
   };
 }
 
@@ -1439,7 +1461,10 @@ export function expandRangeItemsForAllShifts(
         output: toNumber(resolved.output),
         avgCT: toNumber(resolved.avgCT),
         productivity: Number(toNumber(resolved.productivity).toFixed(2)),
-        status: statusFromProductivity(resolved.productivity),
+        status: resolved.status || statusFromProductivity(resolved.productivity),
+        stdProc: toNumber(resolved.stdProc),
+        stdOutput: toNumber(resolved.stdOutput),
+        utilisasiAvailable: resolved.utilisasiAvailable !== false,
       });
       produced = true;
     });
@@ -1452,6 +1477,10 @@ export function expandRangeItemsForAllShifts(
         output: toNumber(item.output),
         avgCT: toNumber(item.avgCT),
         productivity: toNumber(item.productivity),
+        status: item.status,
+        stdProc: toNumber(item.stdProc),
+        stdOutput: toNumber(item.stdOutput),
+        utilisasiAvailable: item.utilisasiAvailable !== false,
       };
 
       out.push({
@@ -1472,7 +1501,10 @@ export function expandRangeItemsForAllShifts(
         output: toNumber(resolved.output),
         avgCT: toNumber(resolved.avgCT),
         productivity: Number(toNumber(resolved.productivity).toFixed(2)),
-        status: statusFromProductivity(resolved.productivity),
+        status: resolved.status || statusFromProductivity(resolved.productivity),
+        stdProc: toNumber(resolved.stdProc),
+        stdOutput: toNumber(resolved.stdOutput),
+        utilisasiAvailable: resolved.utilisasiAvailable !== false,
       });
       produced = true;
     }
@@ -1769,7 +1801,7 @@ export function buildRangeDetailRows(items, shiftCode = "") {
         "Power On Duration": formatSeconds(item.runtime),
         "Running Time": formatSeconds(item.procTime),
         "Loss Time": formatSeconds(item.lossTime),
-        Produktivitas: item.productivity,
+        Produktivitas: item.utilisasiAvailable === false ? "-" : item.productivity,
         Status: item.status,
       };
 
@@ -1811,6 +1843,10 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
         totalRunning: 0,
         totalLoss: 0,
         totalOutput: 0,
+        totalStdProc: 0,
+        totalStdOutput: 0,
+        dayCount: 0,
+        unavailableDays: 0,
         weightedCycleSum: 0,
         cycleWeight: 0,
         cycleDaySum: 0,
@@ -1827,6 +1863,10 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
     current.totalRunning += Number(item.procTime || 0);
     current.totalLoss += Number(item.lossTime || 0);
     current.totalOutput += Number(item.output || 0);
+    current.totalStdProc += Number(item.stdProc || 0);
+    current.totalStdOutput += Number(item.stdOutput || 0);
+    current.dayCount += 1;
+    if (item.utilisasiAvailable === false) current.unavailableDays += 1;
 
     const dayOutput = Number(item.output || 0);
     const dayAvgCT = Number(item.avgCT || 0);
@@ -1911,10 +1951,18 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
 
   return [...map.values()]
     .map((item) => {
-      const productivity =
-        item.totalPowerOn > 0
-          ? Math.min((item.totalRunning / item.totalPowerOn) * 100, 100)
-          : 0;
+      // Utilisasi rentang: Rumus 1 (SUM ProcTime/Standar) ÷ SUM Output ber-Standar.
+      // Tanpa data Standar: hybrid -> Process ÷ Runtime; semua hari tanpa Standar (mode standar) -> "-".
+      const hasStd = item.totalStdOutput > 0;
+      const utilisasiAvailable =
+        hasStd || item.dayCount === 0 || item.unavailableDays < item.dayCount;
+      const productivity = hasStd
+        ? Math.min((item.totalStdProc / item.totalStdOutput) * 100, 100)
+        : !utilisasiAvailable
+          ? 0
+          : item.totalPowerOn > 0
+            ? Math.min((item.totalRunning / item.totalPowerOn) * 100, 100)
+            : 0;
 
       const avgCT =
         item.cycleWeight > 0
@@ -1938,8 +1986,11 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
         totalLoss: item.totalLoss,
         totalOutput: item.totalOutput,
         avgCT: Number(avgCT.toFixed(2)),
+        totalStdProc: item.totalStdProc,
+        totalStdOutput: item.totalStdOutput,
+        utilisasiAvailable,
         productivity: Number(productivity.toFixed(2)),
-        status: statusFromProductivity(productivity),
+        status: utilisasiAvailable ? statusFromProductivity(productivity) : "NO_STD",
         operatorRows: item.operatorRows,
         useShift: Boolean(item.useShift),
         __lossSec: item.totalLoss,
@@ -1976,7 +2027,7 @@ export function buildRangeSummaryRows(summaryBaseRows) {
       "Power On Duration": formatSeconds(item.totalPowerOn),
       "Running Time": formatSeconds(item.totalRunning),
       "Loss Time": formatSeconds(item.totalLoss),
-      Produktivitas: item.productivity,
+      Produktivitas: item.utilisasiAvailable === false ? "-" : item.productivity,
       Status: item.status,
     };
 

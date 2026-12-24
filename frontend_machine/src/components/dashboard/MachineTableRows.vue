@@ -939,7 +939,7 @@ onBeforeUnmount(() => {
             </td>
 
             <td v-if="showCol('productivity')" class="center productivity-cell">
-              {{ Number(m.productivity || 0).toFixed(2) }}%
+              {{ m.utilisasiAvailable === false ? "-" : Number(m.productivity || 0).toFixed(2) + "%" }}
             </td>
 
             <td v-if="showCol('status')" class="center status-dot-cell">
@@ -1129,7 +1129,7 @@ onBeforeUnmount(() => {
             </td>
 
             <td v-if="showCol('productivity')" class="center productivity-cell">
-              {{ Number(m.productivity || 0).toFixed(2) }}%
+              {{ m.utilisasiAvailable === false ? "-" : Number(m.productivity || 0).toFixed(2) + "%" }}
             </td>
 
             <td v-if="showCol('status')" class="center status-dot-cell">

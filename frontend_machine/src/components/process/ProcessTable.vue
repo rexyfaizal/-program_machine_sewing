@@ -86,6 +86,22 @@ const totalLossSec = computed(() => {
   }, 0);
 });
 
+function eventOutput(event) {
+  const n = Number(event?.output);
+  if (Number.isFinite(n)) return n;
+  return Number(event?.procCounts || 0);
+}
+
+function formatOutput(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "0";
+  return String(Number(n.toFixed(2)));
+}
+
+const totalOutput = computed(() =>
+  (props.events || []).reduce((sum, event) => sum + eventOutput(event), 0)
+);
+
 const totalGapTime = computed(() => formatDurationHHMMSS(totalGapSec.value));
 const totalLossTime = computed(() => formatDurationHHMMSS(totalLossSec.value));
 
@@ -158,6 +174,7 @@ function handleExportExcel() {
             <th>Waktu Losstime</th>
             <th>Proc Time</th>
             <th>Count</th>
+            <th>Output</th>
             <th>Stitch</th>
             <th>Node Distance</th>
             <th>SPM</th>
@@ -229,6 +246,13 @@ function handleExportExcel() {
             </td>
 
             <td class="right">
+              <strong>{{ formatOutput(eventOutput(e)) }}</strong>
+              <small v-if="Number(e.outputPerCycle) > 1">
+                ×{{ formatOutput(e.outputPerCycle) }}
+              </small>
+            </td>
+
+            <td class="right">
               {{ e.endStitch || 0 }}/{{ e.fileStitches || 0 }}
             </td>
 
@@ -255,7 +279,7 @@ function handleExportExcel() {
           </tr>
 
           <tr v-if="!pagedEvents.length">
-            <td colspan="14" class="empty">
+            <td colspan="16" class="empty">
               Tidak ada proses pada mesin/tanggal ini.
             </td>
           </tr>
@@ -264,7 +288,7 @@ function handleExportExcel() {
         <tfoot v-if="events.length">
           <tr class="process-total-row">
             <td colspan="4" class="right">
-              <strong>TOTAL</strong>
+              <strong>TOTAL ({{ events.length }} proses, semua halaman)</strong>
             </td>
             <td class="right">
               <strong>{{ totalGapTime }}</strong>
@@ -273,7 +297,11 @@ function handleExportExcel() {
             <td class="right">
               <strong>{{ totalLossTime }}</strong>
             </td>
-            <td colspan="7"></td>
+            <td colspan="2"></td>
+            <td class="right">
+              <strong>{{ formatOutput(totalOutput) }}</strong>
+            </td>
+            <td colspan="5"></td>
           </tr>
         </tfoot>
       </table>

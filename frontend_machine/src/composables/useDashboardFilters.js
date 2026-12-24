@@ -165,14 +165,16 @@ export function useDashboardFilters(machines, shiftConfigMap = null) {
 
   function makeSummary(list) {
     const totalMachine = list.length;
-    const totalProductivity = list.reduce(
+    // Mesin tanpa Standart Time Sewing (mode "standar") tidak ikut rata-rata utilisasi.
+    const withUtil = list.filter((m) => m.utilisasiAvailable !== false);
+    const totalProductivity = withUtil.reduce(
       (sum, m) => sum + Number(m.productivity || 0),
       0
     );
 
     return {
       totalMachine,
-      avgProductivity: totalMachine ? totalProductivity / totalMachine : 0,
+      avgProductivity: withUtil.length ? totalProductivity / withUtil.length : 0,
       good: list.filter((m) => m.status === "GOOD").length,
       normal: list.filter((m) => m.status === "NORMAL").length,
       bad: list.filter((m) => m.status === "BAD").length,
@@ -183,13 +185,14 @@ export function useDashboardFilters(machines, shiftConfigMap = null) {
   }
 
   const rankingMachines = computed(() => {
-    return [...filteredMachines.value].sort(
-      (a, b) => Number(b.productivity || 0) - Number(a.productivity || 0)
-    );
+    return [...filteredMachines.value]
+      .filter((m) => m.utilisasiAvailable !== false)
+      .sort((a, b) => Number(b.productivity || 0) - Number(a.productivity || 0));
   });
 
   const attentionMachines = computed(() => {
     return [...filteredMachines.value]
+      .filter((m) => m.utilisasiAvailable !== false)
       .sort((a, b) => Number(a.productivity || 0) - Number(b.productivity || 0))
       .slice(0, 10);
   });

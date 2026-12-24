@@ -36,6 +36,29 @@ type GccSmvFlatRow struct {
 	SmvMinute  float64 `json:"smvMinute"`
 	OutputPerH float64 `json:"outputPerH"`
 	Mesin      string  `json:"mesin"`
+
+	// Diisi IE lewat template (tabel master_ie_standar), bukan dari GCC.
+	Standar  *float64 `json:"standar"`  // waktu standar (detik)
+	Targetan *float64 `json:"targetan"` // pcs per 1 count mesin
+}
+
+// GccSmvListFilter = filter list Master IE (semua opsional, digabung dengan AND).
+type GccSmvListFilter struct {
+	Q      string // pencarian umum (seperti sebelumnya)
+	Wo     string // cocok persis
+	Style  string // cocok sebagian
+	Buyer  string // cocok persis
+	Mesin  string // cocok persis
+	Proses string // cocok sebagian pada nama proses
+	Status string // "" / "all" | "empty" (belum lengkap) | "filled" (lengkap)
+}
+
+type GccSmvFilterOptions struct {
+	Status string   `json:"status"`
+	Wos    []string `json:"wos"`
+	Styles []string `json:"styles"`
+	Buyers []string `json:"buyers"`
+	Mesins []string `json:"mesins"`
 }
 
 type GccSmvListPagination struct {

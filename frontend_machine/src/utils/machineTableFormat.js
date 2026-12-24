@@ -15,6 +15,7 @@ export function statusClass(status) {
 
   if (s === "GOOD") return "good";
   if (s === "NORMAL") return "normal";
+  if (s === "NO_STD") return "unknown";
 
   return "bad";
 }

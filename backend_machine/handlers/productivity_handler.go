@@ -57,6 +57,7 @@ func (h *Handler) productivityForDate(ctx context.Context, date, shiftParam stri
 	rows := make([]models.ProductivityRow, 0)
 
 	var sumPct float64
+	pctCount := 0
 	var totalOutput int64
 	var totalAlarm int64
 	var totalProc int64
@@ -130,11 +131,17 @@ func (h *Handler) productivityForDate(ctx context.Context, date, shiftParam stri
 
 		rows = append(rows, row)
 
-		sumPct += row.ProductivityPct
 		totalOutput += row.Output
 		totalAlarm += row.AlarmCount
 		totalProc += row.ProcSec
 		totalRun += row.RuntimeSec
+
+		// Mesin tanpa Standart Time Sewing (mode "standar") tidak ikut rata-rata & status.
+		if !row.UtilisasiAvailable {
+			continue
+		}
+		pctCount++
+		sumPct += row.ProductivityPct
 
 		switch row.Status {
 		case "GOOD":
@@ -164,6 +171,9 @@ func (h *Handler) productivityForDate(ctx context.Context, date, shiftParam stri
 	}
 
 	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].UtilisasiAvailable != rows[j].UtilisasiAvailable {
+			return rows[i].UtilisasiAvailable // tanpa Standar di paling bawah
+		}
 		if rows[i].ProductivityPct == rows[j].ProductivityPct {
 			return rows[i].NickName < rows[j].NickName
 		}
@@ -171,8 +181,8 @@ func (h *Handler) productivityForDate(ctx context.Context, date, shiftParam stri
 	})
 
 	avg := 0.0
-	if len(rows) > 0 {
-		avg = utils.Round2(sumPct / float64(len(rows)))
+	if pctCount > 0 {
+		avg = utils.Round2(sumPct / float64(pctCount))
 	}
 
 	workHours := 8.0

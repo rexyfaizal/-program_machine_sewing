@@ -3,6 +3,8 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import ProcessStyleGccSyncPanel from "../components/process-style/ProcessStyleGccSyncPanel.vue";
 import ProcessStyleMachineIdImportPanel from "../components/process-style/ProcessStyleMachineIdImportPanel.vue";
+import ProcessStyleStandarImportPanel from "../components/process-style/ProcessStyleStandarImportPanel.vue";
+import ProcessStyleFilterBar from "../components/process-style/ProcessStyleFilterBar.vue";
 import ProcessStyleTable from "../components/process-style/ProcessStyleTable.vue";
 
 import {
@@ -66,7 +68,14 @@ const {
   startIndex,
   endIndex,
   visiblePages,
+  filters,
+  filterOptions,
+  hasActiveFilters,
   loadRows,
+  loadFilterOptions,
+  setFilter,
+  removeFilter,
+  resetFilters,
   handleSearch,
   scheduleSearch,
   prevPage,
@@ -206,7 +215,12 @@ async function handleSyncGcc(payload = {}) {
 
 onMounted(async () => {
   isAdmin.value = await Promise.resolve(getInitialAdminMode());
-  await Promise.all([loadRows(), loadMachineIdTemplateRows(), loadSyncStatus()]);
+  await Promise.all([
+    loadRows(),
+    loadFilterOptions(),
+    loadMachineIdTemplateRows(),
+    loadSyncStatus(),
+  ]);
   syncStatusTimer = setInterval(loadSyncStatus, 30000);
 });
 
@@ -254,8 +268,20 @@ onBeforeUnmount(() => {
       @submit-import="handleMachineIdImport"
     />
 
+    <ProcessStyleStandarImportPanel :is-admin="isAdmin" @imported="loadRows" />
+
+    <ProcessStyleFilterBar
+      :filters="filters"
+      :options="filterOptions"
+      :has-active-filters="hasActiveFilters"
+      @change="setFilter"
+      @remove="removeFilter"
+      @reset="resetFilters"
+    />
+
     <ProcessStyleTable
       :loading="loading || syncing"
+      :is-admin="isAdmin"
       :rows="rows"
       :keyword="keyword"
       :source="source"
@@ -272,6 +298,7 @@ onBeforeUnmount(() => {
       @prev="prevPage"
       @next="nextPage"
       @go="goToPage"
+      @standar-saved="loadRows"
     />
   </section>
 </template>

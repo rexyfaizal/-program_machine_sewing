@@ -176,5 +176,7 @@ func buildProductivityRow(
 	row.ProductiveSeconds = row.ProcSec
 	row.ProductiveHours = row.ProcHours
 
+	applyUtilisasiStandar(&row, ps)
+
 	return row
 }

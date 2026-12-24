@@ -1,6 +1,9 @@
 <script setup>
 import { computed, ref } from "vue";
 import { downloadMachineIdTemplate } from "../../utils/machineIdImportExcel";
+import { useCollapsiblePanel } from "../../composables/useCollapsiblePanel";
+
+const { open, toggle } = useCollapsiblePanel("machineIdImport", false);
 
 const props = defineProps({
   isAdmin: {
@@ -82,18 +85,32 @@ function handleDownloadTemplate() {
 </script>
 
 <template>
-  <section class="import-card machine-id-import-card">
-    <div class="import-head">
-      <div class="import-head-text">
+  <section class="import-card machine-id-import-card" :class="{ collapsed: !open }">
+    <div
+      class="panel-head"
+      role="button"
+      tabindex="0"
+      :aria-expanded="open"
+      @click="toggle"
+      @keydown.enter.prevent="toggle"
+      @keydown.space.prevent="toggle"
+    >
+      <span class="chevron" :class="{ open }" aria-hidden="true"></span>
+
+      <div class="panel-head-text">
         <h2>Import Machine ID</h2>
         <p>
           Kolom Excel: <strong>UUID</strong> + <strong>Machine ID</strong>.
           Update cepat ke <strong>machine_setting_manual</strong> tanpa isi Location.
         </p>
       </div>
+
+      <span v-if="props.importPreviewRows.length && !open" class="head-badge">
+        {{ props.importPreviewRows.length }} baris siap
+      </span>
     </div>
 
-    <div class="import-body">
+    <div v-show="open" class="import-body">
       <div class="import-toolbar-row">
         <label class="file-box compact">
           <span>File Excel</span>
@@ -204,3 +221,74 @@ function handleDownloadTemplate() {
     </div>
   </section>
 </template>
+
+<style scoped>
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  user-select: none;
+  background: linear-gradient(135deg, #ffffff, #f8fbff);
+  border-bottom: 1px solid #dbeafe;
+}
+
+.machine-id-import-card.collapsed .panel-head {
+  border-bottom: 0;
+}
+
+.panel-head:hover {
+  background: linear-gradient(135deg, #f8fbff, #eff6ff);
+}
+
+.panel-head:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+.chevron {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #475569;
+  border-bottom: 2px solid #475569;
+  transform: rotate(-45deg);
+  transition: transform 0.18s ease;
+}
+
+.chevron.open {
+  transform: rotate(45deg);
+}
+
+.panel-head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.panel-head-text h2 {
+  margin: 0;
+  font-size: 16px;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.panel-head-text p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #64748b;
+}
+
+.head-badge {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 900;
+}
+</style>

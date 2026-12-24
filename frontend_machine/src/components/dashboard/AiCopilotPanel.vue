@@ -729,6 +729,60 @@ function openFromRobot() {
   line-height: 1.1;
 }
 
+/* ===== Mode "ngintip": robot kecil menempel di tepi kanan, keluar saat hover/fokus ===== */
+.robot-fab {
+  animation: none;
+  transform-origin: bottom right;
+  transform: translateX(60px) scale(0.6);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.robot-fab:hover,
+.robot-fab:focus-visible {
+  transform: translateX(6px) scale(0.82);
+}
+
+.robot-fab .robot,
+.robot-fab .robot-arm,
+.robot-fab .robot-aura,
+.robot-fab.has-alert .robot-aura {
+  animation: none;
+}
+
+.robot-fab .robot-aura {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.robot-fab:hover .robot-aura,
+.robot-fab:focus-visible .robot-aura {
+  opacity: 0.8;
+}
+
+.robot-fab .robot-bubble,
+.robot-fab .robot-label {
+  opacity: 0;
+  visibility: hidden;
+  animation: none;
+  transition:
+    opacity 0.2s ease,
+    visibility 0.2s ease;
+}
+
+.robot-fab:hover .robot-bubble,
+.robot-fab:focus-visible .robot-bubble,
+.robot-fab:hover .robot-label,
+.robot-fab:focus-visible .robot-label {
+  opacity: 1;
+  visibility: visible;
+}
+
+.robot-fab .robot-badge {
+  right: auto;
+  left: 16px;
+  top: 14px;
+}
+
 @keyframes robot-float {
   0%,
   100% {

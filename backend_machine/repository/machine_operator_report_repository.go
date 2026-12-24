@@ -134,12 +134,14 @@ func (r *Repository) enrichOperatorReportSessionStats(
 		procSec := int64(0)
 		output := int64(0)
 		avgCycle := 0.0
+		var statsPS models.ProductionStats
 		tableName := tableByUUID[strings.ToLower(uuid)]
 		if tableName != "" {
 			ps, err := r.GetProductionStats(ctx, tableName, statsStart, statsEnd)
 			if err != nil {
 				log.Printf("operator report stats proc uuid=%s table=%s: %v", uuid, tableName, err)
 			} else {
+				statsPS = ps
 				procSec = ps.ProcSec
 				output = ps.Output
 				avgCycle = utils.Round2(ps.AvgCycle)
@@ -165,13 +167,25 @@ func (r *Repository) enrichOperatorReportSessionStats(
 			pct = 100
 		}
 		pct = utils.Round2(pct)
+		pctStatus := utils.StatusFromPct(pct)
+
+		// Utilisasi berbasis Standart Time Sewing (sesuai UTILISASI_MODE).
+		if mode := utilisasiMode(); mode != utilisasiModeRuntime {
+			if _, _, sp, ok := utilisasiFromStandar(statsPS); ok {
+				pct = utils.Round2(sp)
+				pctStatus = utils.StatusFromPct(pct)
+			} else if mode == utilisasiModeStandar {
+				pct = 0
+				pctStatus = StatusNoStandar
+			}
+		}
 
 		item.HasSessionStats = true
 		item.RuntimeSec = displayRuntimeSec
 		item.ProcSec = procSec
 		item.LossTimeSec = lossSec
 		item.ProductivityPct = pct
-		item.ProductivityStatus = utils.StatusFromPct(pct)
+		item.ProductivityStatus = pctStatus
 		item.Output = output
 		item.AvgCycle = avgCycle
 	}

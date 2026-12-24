@@ -89,6 +89,7 @@ const emit = defineEmits([
   "update:statusValue",
   "dateChange",
   "download",
+  "open-qr",
 ]);
 
 const {
@@ -157,6 +158,7 @@ const {
       @update:status-value="emit('update:statusValue', $event)"
       @date-change="emit('dateChange')"
       @download="emit('download')"
+      @open-qr="emit('open-qr')"
       @toggle-column-picker="togglePicker"
       @close-column-picker="closePicker"
       @toggle-column="toggleColumn"

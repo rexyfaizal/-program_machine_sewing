@@ -48,7 +48,7 @@ const cards = [
   {
     key: "totalOutput",
     title: "Total Output",
-    caption: "Sum ProcCounts",
+    caption: "ProcCounts × Output per Cycle",
     suffix: "",
   },
 ];
@@ -68,9 +68,8 @@ function formatValue(key, value, suffix = "") {
       v-for="card in cards"
       :key="card.key"
       class="kpi-card"
+      :title="card.caption"
     >
-      <div class="kpi-dot"></div>
-
       <h3>{{ card.title }}</h3>
       <strong>
         {{ formatValue(card.key, props.summary?.[card.key], card.suffix) }}
@@ -84,71 +83,45 @@ function formatValue(key, value, suffix = "") {
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .kpi-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: 22px;
-  padding: 16px 18px;
-  min-height: 126px;
+  border-radius: 12px;
+  padding: 9px 14px;
+  min-height: 0;
   border: 1px solid #2f6df6;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%);
-  box-shadow: 0 14px 28px rgba(37, 99, 235, 0.20);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.kpi-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 18px 32px rgba(37, 99, 235, 0.28);
-}
-
-.kpi-card::after {
-  content: "";
-  position: absolute;
-  top: -14px;
-  right: -14px;
-  width: 60px;
-  height: 60px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
-}
-
-.kpi-dot {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #1d4ed8 100%);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.14);
 }
 
 .kpi-card h3 {
-  margin: 0 0 18px;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
+  margin: 0 0 3px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.9);
 }
 
 .kpi-card strong {
   display: block;
-  margin-bottom: 8px;
-  font-size: 26px;
-  line-height: 1;
+  margin-bottom: 2px;
+  font-size: 20px;
+  line-height: 1.1;
   font-weight: 900;
   color: #ffffff;
 }
 
 .kpi-card p {
   margin: 0;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 1280px) {

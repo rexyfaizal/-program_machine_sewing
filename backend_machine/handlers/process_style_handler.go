@@ -341,7 +341,20 @@ func (h *Handler) ProcessStyleGccList(w http.ResponseWriter, r *http.Request) {
 
 	page, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("page")))
 	limit, _ := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("limit")))
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	query := r.URL.Query()
+	q := strings.TrimSpace(query.Get("q"))
+	filter := models.GccSmvListFilter{
+		Q:      q,
+		Wo:     strings.TrimSpace(query.Get("wo")),
+		Style:  strings.TrimSpace(query.Get("style")),
+		Buyer:  strings.TrimSpace(query.Get("buyer")),
+		Mesin:  strings.TrimSpace(query.Get("mesin")),
+		Proses: strings.TrimSpace(query.Get("proses")),
+		Status: strings.TrimSpace(query.Get("status")),
+	}
+	hasFilter := filter.Wo != "" || filter.Style != "" || filter.Buyer != "" ||
+		filter.Mesin != "" || filter.Proses != "" ||
+		(filter.Status != "" && !strings.EqualFold(filter.Status, "all"))
 	if page <= 0 {
 		page = 1
 	}
@@ -349,7 +362,7 @@ func (h *Handler) ProcessStyleGccList(w http.ResponseWriter, r *http.Request) {
 		limit = 20
 	}
 
-	rows, total, err := h.Repo.ListGccSmvProcess(ctx, q, page, limit)
+	rows, total, err := h.Repo.ListGccSmvProcess(ctx, filter, page, limit)
 	if err != nil {
 		http.Error(w, "Gagal ambil cache Master IE: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -383,7 +396,7 @@ func (h *Handler) ProcessStyleGccList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	msg := "Data Master IE dari tabel lokal gcc_smv_process"
-	if q != "" {
+	if q != "" || hasFilter {
 		msg = "Hasil pencarian dari tabel lokal gcc_smv_process"
 	}
 	if total == 0 {
@@ -406,6 +419,31 @@ func (h *Handler) ProcessStyleGccList(w http.ResponseWriter, r *http.Request) {
 			PrevPage:    prevPage,
 		},
 	})
+}
+
+// ProcessStyleGccFilterOptions godoc
+// @Summary Daftar nilai unik untuk dropdown filter Master IE
+// @Tags Process Style
+// @Produce json
+// @Param wo query string false "Persempit Style/Mesin ke WO ini"
+// @Router /process-style/gcc/filter-options [get]
+func (h *Handler) ProcessStyleGccFilterOptions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method tidak diizinkan", http.StatusMethodNotAllowed)
+		return
+	}
+
+	ctx, cancel := contextWithTimeout(r, 30*time.Second)
+	defer cancel()
+
+	wo := strings.TrimSpace(r.URL.Query().Get("wo"))
+	opts, err := h.Repo.GetGccSmvFilterOptions(ctx, wo)
+	if err != nil {
+		http.Error(w, "Gagal ambil opsi filter Master IE: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	writeJSON(w, opts)
 }
 
 type processStyleSyncGccRequest struct {
