@@ -12,6 +12,10 @@ defineProps({
     type: Number,
     default: 0,
   },
+  statusCounts: {
+    type: Object,
+    default: () => ({ working: 0, online: 0, offline: 0 }),
+  },
 });
 </script>
 
@@ -30,6 +34,17 @@ defineProps({
     <article class="info-card">
       <div class="card-kicker">Mesin Terpasang</div>
       <div class="card-value">{{ assignedCount }}</div>
+      <div class="status-chips">
+        <span class="chip working" title="Working: mesin sedang menjalankan proses">
+          <i class="dot"></i>Working <b>{{ statusCounts?.working ?? 0 }}</b>
+        </span>
+        <span class="chip online" title="Online: mesin menyala, belum menjalankan proses">
+          <i class="dot"></i>Online <b>{{ statusCounts?.online ?? 0 }}</b>
+        </span>
+        <span class="chip offline" title="Offline: mesin tidak terhubung">
+          <i class="dot"></i>Offline <b>{{ statusCounts?.offline ?? 0 }}</b>
+        </span>
+      </div>
     </article>
   </section>
 </template>
@@ -95,6 +110,63 @@ defineProps({
   line-height: 1;
   font-weight: 950;
   letter-spacing: -0.04em;
+}
+
+.status-chips {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.chip b {
+  font-weight: 950;
+  color: #0f172a;
+}
+
+.chip .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #94a3b8;
+}
+
+.chip.working {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.chip.working .dot {
+  background: #22c55e;
+}
+
+.chip.online {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.chip.online .dot {
+  background: #2563eb;
+}
+
+.chip.offline .dot {
+  background: #94a3b8;
 }
 
 .primary .card-value {

@@ -21,6 +21,10 @@ type ProductionStats struct {
 	StdRumus1 float64 // Rumus 1 = SUM(ProcTime / Standar)
 	StdOutput float64 // SUM(ProcCounts x O/C) pada siklus yang punya Standar
 	StdCycles int64   // jumlah siklus yang punya Standar
+
+	// Siklus rusak: ProcTime tercatat >> waktu mesin benar-benar menyala.
+	BadCycles int64 // jumlah siklus rusak
+	BadCutSec int64 // total detik yang dipotong dari siklus rusak
 }
 
 type ProductivityRow struct {
@@ -58,6 +62,11 @@ type ProductivityRow struct {
 	// Output (ProcCounts x O/C) pada siklus yang punya Standar = pembagi Rumus 1.
 	// Dikirim supaya ringkasan rentang tanggal bisa menjumlah: SUM(StdProc) / SUM(StdOutput).
 	StdOutput float64 `json:"stdOutput"`
+
+	// Siklus rusak (mesin mati di tengah siklus): jumlah, total detik yang dipotong, dan rinciannya.
+	BadCycleCount  int64      `json:"badCycleCount"`
+	BadCycleCutSec int64      `json:"badCycleCutSec"`
+	BadCycles      []BadCycle `json:"badCycles,omitempty"`
 
 	ProcSec    int64   `json:"procSec"`
 	ProcHours  float64 `json:"procHours"`

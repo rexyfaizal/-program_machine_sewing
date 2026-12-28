@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"backend_machine/models"
@@ -22,7 +23,18 @@ func (h *Handler) MasterIeStandarTemplate(w http.ResponseWriter, r *http.Request
 	ctx, cancel := contextWithTimeout(r, 60*time.Second)
 	defer cancel()
 
-	rows, err := h.Repo.ListMasterIeStandarTemplate(ctx)
+	query := r.URL.Query()
+	filter := models.GccSmvListFilter{
+		Q:      strings.TrimSpace(query.Get("q")),
+		Wo:     strings.TrimSpace(query.Get("wo")),
+		Style:  strings.TrimSpace(query.Get("style")),
+		Buyer:  strings.TrimSpace(query.Get("buyer")),
+		Mesin:  strings.TrimSpace(query.Get("mesin")),
+		Proses: strings.TrimSpace(query.Get("proses")),
+		Status: strings.TrimSpace(query.Get("status")),
+	}
+
+	rows, err := h.Repo.ListMasterIeStandarTemplate(ctx, filter)
 	if err != nil {
 		http.Error(w, "Gagal ambil template STANDAR/TARGETAN: "+err.Error(), http.StatusInternalServerError)
 		return

@@ -12,7 +12,33 @@ import {
 
 const props = defineProps({
   isAdmin: { type: Boolean, default: false },
+  filters: { type: Object, default: () => ({}) },
+  keyword: { type: String, default: "" },
 });
+
+const FILTER_LABELS = {
+  wo: "WO",
+  style: "Style",
+  buyer: "Buyer",
+  mesin: "Mesin",
+  proses: "Proses",
+};
+
+const filterSummary = computed(() => {
+  const parts = [];
+  const kw = String(props.keyword || "").trim();
+  if (kw) parts.push(`Cari: ${kw}`);
+  for (const [key, label] of Object.entries(FILTER_LABELS)) {
+    const v = String(props.filters?.[key] ?? "").trim();
+    if (v) parts.push(`${label}: ${v}`);
+  }
+  const status = String(props.filters?.status ?? "all");
+  if (status === "empty") parts.push("Status: Belum lengkap");
+  if (status === "filled") parts.push("Status: Lengkap");
+  return parts;
+});
+
+const hasFilter = computed(() => filterSummary.value.length > 0);
 
 const emit = defineEmits(["imported"]);
 
@@ -53,16 +79,22 @@ function resetImport() {
   result.value = null;
 }
 
-async function handleDownloadTemplate() {
+async function handleDownloadTemplate(useFilter = true) {
   if (downloading.value) return;
   downloading.value = true;
   errorMessage.value = "";
   successMessage.value = "";
 
+  const filtered = useFilter === true && hasFilter.value;
+
   try {
-    const data = await getMasterIeStandarTemplate();
-    const info = downloadMasterIeStandarTemplate(data?.rows || []);
-    successMessage.value = `Template berhasil diunduh (${info.rowCount} nama proses).`;
+    const data = await getMasterIeStandarTemplate(
+      filtered ? { q: props.keyword, filters: props.filters } : {}
+    );
+    const info = downloadMasterIeStandarTemplate(data?.rows || [], { filtered });
+    successMessage.value = filtered
+      ? `Template berhasil diunduh (${info.rowCount} nama proses, sesuai filter).`
+      : `Template berhasil diunduh (${info.rowCount} nama proses, semua).`;
   } catch (err) {
     errorMessage.value = err?.message || "Gagal mengunduh template.";
   } finally {
@@ -189,9 +221,26 @@ onBeforeUnmount(() => {
             type="button"
             class="btn-soft"
             :disabled="downloading"
-            @click="handleDownloadTemplate"
+            :title="hasFilter ? 'Template hanya berisi proses sesuai filter aktif' : 'Template semua proses'"
+            @click="handleDownloadTemplate(true)"
           >
-            {{ downloading ? "Menyiapkan..." : "Download Template" }}
+            {{
+              downloading
+                ? "Menyiapkan..."
+                : hasFilter
+                  ? "Download Template (sesuai filter)"
+                  : "Download Template"
+            }}
+          </button>
+          <button
+            v-if="hasFilter"
+            type="button"
+            class="btn-soft"
+            :disabled="downloading"
+            title="Abaikan filter, unduh semua nama proses"
+            @click="handleDownloadTemplate(false)"
+          >
+            Download semua
           </button>
           <button type="button" class="btn-soft" :disabled="importing" @click="resetImport">
             Reset
@@ -205,6 +254,13 @@ onBeforeUnmount(() => {
             {{ importing ? "Mengimpor..." : "Import" }}
           </button>
         </div>
+      </div>
+
+      <div v-if="hasFilter" class="import-stats">
+        <span>Filter template: {{ filterSummary.join(" | ") }}</span>
+      </div>
+      <div class="import-stats">
+        <span>Kolom WO &amp; STYLE hanya informasi (diabaikan saat import).</span>
       </div>
 
       <div v-if="errorMessage" class="alert error">{{ errorMessage }}</div>

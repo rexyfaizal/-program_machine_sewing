@@ -366,6 +366,7 @@ func (r *Repository) GetMachineProductivityByShift(
 	}
 
 	row := buildProductivityRow(m, workDate, runtimeSec, ps, as)
+	r.attachBadCycles(ctx, &row, m.TableName, ps, workStart, workEnd)
 	row.ShiftCode = code
 	row.ShiftName = utils.ShiftDisplayNameFromSchedule(code, schedule)
 	row.MainSource = "line_shift_process_runtime"

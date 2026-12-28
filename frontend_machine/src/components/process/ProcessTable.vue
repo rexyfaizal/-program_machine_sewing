@@ -102,6 +102,18 @@ const totalOutput = computed(() =>
   (props.events || []).reduce((sum, event) => sum + eventOutput(event), 0)
 );
 
+const damagedCount = computed(
+  () => (props.events || []).filter((event) => event?.damaged).length
+);
+
+const damagedCutTime = computed(() => {
+  const cut = (props.events || []).reduce((sum, event) => {
+    if (!event?.damaged) return sum;
+    return sum + Math.max(0, Number(event.procSec || 0) - Number(event.effectiveSec || 0));
+  }, 0);
+  return formatDurationHHMMSS(cut);
+});
+
 const totalGapTime = computed(() => formatDurationHHMMSS(totalGapSec.value));
 const totalLossTime = computed(() => formatDurationHHMMSS(totalLossSec.value));
 
@@ -137,7 +149,12 @@ function handleExportExcel() {
     <div class="process-panel-head">
       <div>
         <h3>Detail Output</h3>
-        <p class="panel-sub">{{ events.length }} proses</p>
+        <p class="panel-sub">
+          {{ events.length }} proses
+          <span v-if="damagedCount" class="damaged-note">
+            · {{ damagedCount }} siklus rusak (dipotong {{ damagedCutTime }})
+          </span>
+        </p>
       </div>
 
       <div class="process-totals" v-if="events.length">
@@ -184,7 +201,11 @@ function handleExportExcel() {
         </thead>
 
         <tbody>
-          <tr v-for="(e, index) in pagedEvents" :key="`${e.no}-${e.startTime}-${index}`">
+          <tr
+            v-for="(e, index) in pagedEvents"
+            :key="`${e.no}-${e.startTime}-${index}`"
+            :class="{ 'row-damaged': e.damaged }"
+          >
             <td class="right">
               {{ startNo + index + 1 }}
             </td>
@@ -239,6 +260,9 @@ function handleExportExcel() {
             <td class="right">
               <strong>{{ e.procTime || "00:00" }}</strong>
               <small>{{ e.procSec || 0 }}s</small>
+              <small v-if="e.damaged" class="eff-note">
+                dihitung {{ e.effectiveTime }} ({{ e.effectiveSec }}s)
+              </small>
             </td>
 
             <td class="right">
@@ -273,7 +297,7 @@ function handleExportExcel() {
               </span>
             </td>
 
-            <td>
+            <td :class="{ 'reason-damaged': e.damaged }">
               {{ e.abnormalReason || "-" }}
             </td>
           </tr>
@@ -407,6 +431,31 @@ function handleExportExcel() {
   color: #0f172a;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
+}
+
+.damaged-note {
+  color: #b45309;
+  font-weight: 800;
+}
+
+.row-damaged td {
+  background: #fffbeb;
+}
+
+.eff-note {
+  display: block;
+  color: #b45309;
+  font-weight: 800;
+}
+
+.reason-damaged {
+  min-width: 260px;
+  max-width: 420px;
+  white-space: normal;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 700;
 }
 
 .process-total-row td {

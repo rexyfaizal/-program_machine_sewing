@@ -1,5 +1,6 @@
 <script setup>
 import { formatDurationHHMMSS } from "../../utils/format";
+import BadCycleBadge from "../dashboard/BadCycleBadge.vue";
 
 defineProps({
   detailMachine: { type: Object, required: true },
@@ -29,6 +30,11 @@ defineProps({
     <div class="process-kpi">
       <span>Process Time</span>
       <strong>{{ formatDurationHHMMSS(detailMachine.procSec || selectedMachine?.procTime || 0) }}</strong>
+      <BadCycleBadge
+        :count="Number(detailMachine.badCycleCount || 0)"
+        :cut-sec="Number(detailMachine.badCycleCutSec || 0)"
+        :cycles="detailMachine.badCycles || []"
+      />
     </div>
 
     <div class="process-kpi blue">

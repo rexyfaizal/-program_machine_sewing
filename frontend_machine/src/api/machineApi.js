@@ -682,8 +682,21 @@ export async function getGccSyncStatus() {
   return await readResponse(res);
 }
 
-export async function getMasterIeStandarTemplate() {
-  const res = await fetch("/api/master-ie/standar/template");
+// Template mengikuti filter Master IE (q, wo, style, buyer, mesin, proses, status).
+export async function getMasterIeStandarTemplate({ q = "", filters = {} } = {}) {
+  const params = new URLSearchParams();
+  const keyword = String(q || "").trim();
+  if (keyword) params.set("q", keyword);
+
+  for (const key of ["wo", "style", "buyer", "mesin", "proses", "status"]) {
+    const value = String(filters?.[key] ?? "").trim();
+    if (value && !(key === "status" && value === "all")) {
+      params.set(key, value);
+    }
+  }
+
+  const qs = params.toString();
+  const res = await fetch(`/api/master-ie/standar/template${qs ? `?${qs}` : ""}`);
   return await readResponse(res);
 }
 

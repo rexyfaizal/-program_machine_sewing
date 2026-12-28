@@ -374,7 +374,7 @@ function operatorLoginTitle(machine) {
             </div>
 
             <div class="tooltip-row">
-              <span>Produktivitas</span>
+              <span>Utilisasi Mesin</span>
               <strong>{{ productivityText(machine) }}</strong>
               <small>{{ machine.mainSource || "process_time" }}</small>
             </div>

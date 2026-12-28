@@ -133,6 +133,20 @@ export function useLocationTemplate() {
     ).length;
   });
 
+  // Rincian status mesin di factory terpilih (2 = Working, 1 = Online, 0 = Offline).
+  // Tiap mesin masuk tepat satu status; total = assignedCount.
+  const statusCounts = computed(() => {
+    const counts = { working: 0, online: 0, offline: 0 };
+    machines.value.forEach((m) => {
+      if (!isMachineInFactory(m, selectedFactory.value)) return;
+      const state = normalizeMacState(m.macState);
+      if (state === "2") counts.working += 1;
+      else if (state === "1") counts.online += 1;
+      else counts.offline += 1;
+    });
+    return counts;
+  });
+
   const selectedFormMachine = computed(() => {
     return (
       machines.value.find((m) => normalizeText(m.uuid) === normalizeText(form.value.uuid)) ||
@@ -1368,6 +1382,7 @@ export function useLocationTemplate() {
     lineLayout,
     activeLines,
     assignedCount,
+    statusCounts,
 
     makeLocation,
     loadData,

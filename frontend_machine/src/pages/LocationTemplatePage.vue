@@ -5,6 +5,8 @@ import LocationLineGrid from "../components/location/LocationLineGrid.vue";
 import LineModal from "../components/location/LineModal.vue";
 import MachineLocationModal from "../components/location/MachineLocationModal.vue";
 import ShiftConfigModal from "../components/location/ShiftConfigModal.vue";
+import SpvRecapModal from "../components/location/SpvRecapModal.vue";
+import { ref } from "vue";
 
 import { useLocationTemplate } from "../composables/useLocationTemplate";
 
@@ -37,6 +39,7 @@ const {
   lineLayout,
   activeLines,
   assignedCount,
+  statusCounts,
   makeLocation,
   loadData,
   machinesByLine,
@@ -66,6 +69,7 @@ const {
 } = useLocationTemplate();
 
 const emit = defineEmits(["openDetailMachine"]);
+const spvRecapOpen = ref(false);
 
 function openDetailMachine(machine) {
   emit("openDetailMachine", machine);
@@ -82,6 +86,7 @@ function openDetailMachine(machine) {
       @factory-change="selectFactory"
       @refresh="loadData"
       @open-shift-config="openShiftConfigModal"
+      @open-spv-recap="spvRecapOpen = true"
     />
 
     <div v-if="notice" class="notice">
@@ -96,6 +101,7 @@ function openDetailMachine(machine) {
       :selected-factory="selectedFactory"
       :line-count="activeLines.length"
       :assigned-count="assignedCount"
+      :status-counts="statusCounts"
     />
 
     <div v-if="loading" class="notice">
@@ -134,6 +140,14 @@ function openDetailMachine(machine) {
       v-model:line-name="lineFormName"
       @close="closeLineModal"
       @save="saveLine"
+    />
+
+    <SpvRecapModal
+      v-if="spvRecapOpen"
+      :factory="selectedFactory"
+      :date="selectedDate"
+      :line-layout="lineLayout"
+      @close="spvRecapOpen = false"
     />
 
     <ShiftConfigModal

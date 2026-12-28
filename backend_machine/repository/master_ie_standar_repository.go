@@ -41,7 +41,12 @@ func normalizeProsesKey(value string) string {
 }
 
 // ListMasterIeStandarTemplate = daftar nama proses unik dari gcc_smv_process + nilai yang sudah diisi.
-func (r *Repository) ListMasterIeStandarTemplate(ctx context.Context) ([]models.MasterIeStandarTemplateRow, error) {
+// Filter (opsional) membatasi baris gcc_smv_process yang dipakai; kolom WO / Style
+// berisi daftar nilai unik (dipisah koma) dari baris yang lolos filter.
+func (r *Repository) ListMasterIeStandarTemplate(
+	ctx context.Context,
+	filter models.GccSmvListFilter,
+) ([]models.MasterIeStandarTemplateRow, error) {
 	if err := r.EnsureGccSmvProcessSchema(ctx); err != nil {
 		return nil, err
 	}
@@ -49,49 +54,99 @@ func (r *Repository) ListMasterIeStandarTemplate(ctx context.Context) ([]models.
 		return nil, err
 	}
 
+	where, args := buildGccSmvListWhere(filter)
+	notEmpty := "LTRIM(RTRIM(ISNULL(g.nama_proses, ''))) <> ''"
+	if where == "" {
+		where = "WHERE " + notEmpty
+	} else {
+		where += "\n  AND " + notEmpty
+	}
+
+	// Satu baris per kombinasi (nama proses, WO, style); digabung per nama proses di Go.
 	query := `
-SELECT
-	g.nama_proses,
-	ISNULL(g.proses_id, ''),
-	CAST(m.standar AS FLOAT),
-	CAST(m.targetan AS FLOAT)
-FROM (
-	SELECT
-		LTRIM(RTRIM(nama_proses)) AS nama_proses,
-		MIN(ISNULL(proses_id, '')) AS proses_id
-	FROM dbo.gcc_smv_process
-	WHERE LTRIM(RTRIM(ISNULL(nama_proses, ''))) <> ''
-	GROUP BY LTRIM(RTRIM(nama_proses))
-) g
+SELECT DISTINCT
+	LTRIM(RTRIM(g.nama_proses)) AS nama_proses,
+	ISNULL(g.proses_id, '') AS proses_id,
+	LTRIM(RTRIM(ISNULL(g.wo_no, ''))) AS wo_no,
+	LTRIM(RTRIM(ISNULL(g.style, ''))) AS style,
+	CAST(m.standar AS FLOAT) AS standar,
+	CAST(m.targetan AS FLOAT) AS targetan
+FROM dbo.gcc_smv_process g
 LEFT JOIN dbo.master_ie_standar m
-	ON m.nama_proses_key = LOWER(g.nama_proses)
-ORDER BY g.nama_proses;
+	ON m.nama_proses_key = LOWER(LTRIM(RTRIM(g.nama_proses)))
+` + where + `
+ORDER BY nama_proses, wo_no, style;
 `
 
-	rows, err := r.DB.QueryContext(ctx, query)
+	rows, err := r.DB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	out := make([]models.MasterIeStandarTemplateRow, 0, 2500)
+	type agg struct {
+		item   models.MasterIeStandarTemplateRow
+		wos    []string
+		styles []string
+		woSet  map[string]struct{}
+		stSet  map[string]struct{}
+	}
+	order := make([]string, 0, 2500)
+	byKey := make(map[string]*agg, 2500)
+
 	for rows.Next() {
-		var item models.MasterIeStandarTemplateRow
+		var name, prosesID, wo, style string
 		var standar, targetan sql.NullFloat64
-		if err := rows.Scan(&item.NamaProses, &item.ProsesID, &standar, &targetan); err != nil {
+		if err := rows.Scan(&name, &prosesID, &wo, &style, &standar, &targetan); err != nil {
 			return nil, err
 		}
-		if standar.Valid {
-			v := standar.Float64
-			item.Standar = &v
+		key := normalizeProsesKey(name)
+		a, ok := byKey[key]
+		if !ok {
+			a = &agg{
+				woSet: map[string]struct{}{},
+				stSet: map[string]struct{}{},
+			}
+			a.item.NamaProses = name
+			a.item.ProsesID = prosesID
+			if standar.Valid {
+				v := standar.Float64
+				a.item.Standar = &v
+			}
+			if targetan.Valid {
+				v := targetan.Float64
+				a.item.Targetan = &v
+			}
+			byKey[key] = a
+			order = append(order, key)
+		} else if prosesID != "" && (a.item.ProsesID == "" || prosesID < a.item.ProsesID) {
+			a.item.ProsesID = prosesID
 		}
-		if targetan.Valid {
-			v := targetan.Float64
-			item.Targetan = &v
+		if wo != "" {
+			if _, seen := a.woSet[wo]; !seen {
+				a.woSet[wo] = struct{}{}
+				a.wos = append(a.wos, wo)
+			}
 		}
-		out = append(out, item)
+		if style != "" {
+			if _, seen := a.stSet[style]; !seen {
+				a.stSet[style] = struct{}{}
+				a.styles = append(a.styles, style)
+			}
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	out := make([]models.MasterIeStandarTemplateRow, 0, len(order))
+	for _, key := range order {
+		a := byKey[key]
+		a.item.Wo = strings.Join(a.wos, ", ")
+		a.item.Style = strings.Join(a.styles, ", ")
+		out = append(out, a.item)
+	}
+	return out, nil
 }
 
 func validStandarNumber(v *float64) bool {

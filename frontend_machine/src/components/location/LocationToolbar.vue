@@ -24,6 +24,7 @@ const emit = defineEmits([
   "factoryChange",
   "refresh",
   "openShiftConfig",
+  "openSpvRecap",
 ]);
 
 function selectFactory(factory) {
@@ -64,6 +65,14 @@ function updateDate(event) {
             @input="updateDate"
           />
         </label>
+
+        <button
+          type="button"
+          class="recap-btn"
+          @click="emit('openSpvRecap')"
+        >
+          Rekap SPV
+        </button>
 
         <button
           v-if="isAdmin"
@@ -213,6 +222,24 @@ function updateDate(event) {
   font-weight: 900;
   cursor: pointer;
   box-shadow: 0 8px 18px rgba(15, 118, 110, 0.22);
+}
+
+.recap-btn {
+  height: 42px;
+  min-width: 110px;
+  padding: 0 16px;
+  border: 1px solid #7c3aed;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(124, 58, 237, 0.22);
+}
+
+.recap-btn:hover {
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
 }
 
 .shift-btn:hover {

@@ -192,10 +192,13 @@ func (r *Repository) GetMachineProductivityFinal(
 	}
 
 	row := buildProductivityRow(m, workDate, agg.PowerSeconds, ps, as)
-	// Process Time actual (langsung dari mUUID, tanpa iris runtime) untuk TAMPILAN.
+	// Process Time actual (mentah dari mUUID, tanpa iris runtime) disimpan sebagai pembanding.
 	row.ProcActualSec = agg.ProcessActualSeconds
 	row.ProcActualHours = utils.Round2(float64(agg.ProcessActualSeconds) / 3600)
-	row.ProcSec = agg.ProcessActualSeconds
+	// Running/Process Time yang ditampilkan = irisan proses x waktu mesin menyala
+	// (siklus rusak yang mencakup waktu mesin mati ikut terpotong).
+	row.ProcSec = agg.ProcessSeconds
+	r.attachBadCycles(ctx, &row, tableName, ps, periodStart, periodEnd)
 
 	adjustedRuntime, _, applied := utils.ApplyProcRuntimeTolerance(
 		agg.PowerSeconds,

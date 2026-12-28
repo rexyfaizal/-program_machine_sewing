@@ -39,6 +39,7 @@ func (r *Repository) GetMachineProductivity(ctx context.Context, m models.Machin
 	}
 
 	row := buildProductivityRow(m, date, runtimeSec, ps, as)
+	r.attachBadCycles(ctx, &row, m.TableName, ps, start, end)
 
 	row.MainSource = "record_runtime_column"
 	row.ShiftCode = utils.ShiftNormal

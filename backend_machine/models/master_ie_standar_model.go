@@ -2,6 +2,8 @@ package models
 
 // MasterIeStandarTemplateRow = 1 nama proses unik (dari gcc_smv_process) + nilai STANDAR/TARGETAN yang sudah diisi IE.
 type MasterIeStandarTemplateRow struct {
+	Wo         string   `json:"wo"`    // daftar WO terkait (dipisah koma), hanya informasi
+	Style      string   `json:"style"` // daftar Style terkait (dipisah koma), hanya informasi
 	NamaProses string   `json:"namaProses"`
 	ProsesID   string   `json:"prosesId"`
 	Standar    *float64 `json:"standar"`  // waktu standar (detik)

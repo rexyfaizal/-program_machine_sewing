@@ -268,7 +268,12 @@ onBeforeUnmount(() => {
       @submit-import="handleMachineIdImport"
     />
 
-    <ProcessStyleStandarImportPanel :is-admin="isAdmin" @imported="loadRows" />
+    <ProcessStyleStandarImportPanel
+      :is-admin="isAdmin"
+      :filters="filters"
+      :keyword="keyword"
+      @imported="loadRows"
+    />
 
     <ProcessStyleFilterBar
       :filters="filters"

@@ -36,15 +36,19 @@ WITH src0 AS (
 ), src AS (
     SELECT src0.*,
         CAST(` + outputWeightExprSQL + ` AS DECIMAL(18, 4)) AS Weight,
-        CAST(` + outputStdExprSQL + ` AS DECIMAL(18, 4)) AS Std
+        CAST(` + outputStdExprSQL + ` AS DECIMAL(18, 4)) AS Std,
+        CAST(` + cycleEffSecExprSQL + ` AS bigint) AS EffSec,
+        CAST(` + cycleBadExprSQL + ` AS int) AS IsBad
     FROM src0
+    %s
     %s
 ), agg AS (
     SELECT
-        ISNULL(SUM(ISNULL(ProcTimeBig, 0)), 0) AS ProcSec,
+        -- Process Time = waktu efektif siklus (dipotong waktu mesin mati).
+        ISNULL(SUM(EffSec), 0) AS ProcSec,
         ISNULL(SUM(CASE
             WHEN ProcCountsInt = 1 AND EndStitchInt = FileStitchesInt
-            THEN ISNULL(ProcTimeBig, 0) ELSE 0 END), 0) AS OkProcSec,
+            THEN EffSec ELSE 0 END), 0) AS OkProcSec,
         CAST(ROUND(ISNULL(SUM(CASE WHEN ProcCountsInt IS NULL THEN 0 ELSE ProcCountsInt * Weight END), 0), 0) AS BIGINT) AS Output,
         COUNT(1) AS Cycles,
         ISNULL(SUM(CASE
@@ -52,14 +56,18 @@ WITH src0 AS (
         ISNULL(SUM(CASE
             WHEN ISNULL(ProcCountsInt, 0) = 0 OR ISNULL(EndStitchInt, 0) < ISNULL(FileStitchesInt, 0)
             THEN 1 ELSE 0 END), 0) AS Incomplete,
-        ISNULL(AVG(CASE WHEN ProcTimeBig IS NOT NULL THEN CONVERT(float, ProcTimeBig) END), 0) AS AvgCycle,
-        ISNULL(MIN(CASE WHEN ProcTimeBig IS NOT NULL AND ProcTimeBig > 0 THEN CONVERT(float, ProcTimeBig) END), 0) AS MinCycle,
-        ISNULL(MAX(ISNULL(ProcTimeBig, 0)), 0) AS MaxCycle,
-        ISNULL(SUM(CASE WHEN ISNULL(ProcTimeBig, 0) >= 300 THEN 1 ELSE 0 END), 0) AS SlowCycles,
+        -- Cycle time (rata-rata/min/max/lambat) mengabaikan siklus rusak.
+        ISNULL(AVG(CASE WHEN ProcTimeBig IS NOT NULL AND IsBad = 0 THEN CONVERT(float, ProcTimeBig) END), 0) AS AvgCycle,
+        ISNULL(MIN(CASE WHEN ProcTimeBig IS NOT NULL AND ProcTimeBig > 0 AND IsBad = 0 THEN CONVERT(float, ProcTimeBig) END), 0) AS MinCycle,
+        ISNULL(MAX(CASE WHEN IsBad = 0 THEN ISNULL(ProcTimeBig, 0) ELSE 0 END), 0) AS MaxCycle,
+        ISNULL(SUM(CASE WHEN IsBad = 0 AND ISNULL(ProcTimeBig, 0) >= 300 THEN 1 ELSE 0 END), 0) AS SlowCycles,
         COUNT(DISTINCT NULLIF(FileName, '')) AS UniqueFiles,
-        ISNULL(SUM(CASE WHEN Std IS NOT NULL THEN CAST(ISNULL(ProcTimeBig, 0) AS float) / CAST(Std AS float) ELSE 0 END), 0) AS StdRumus1,
-        ISNULL(SUM(CASE WHEN Std IS NOT NULL THEN CAST(ISNULL(ProcCountsInt, 0) AS float) * CAST(Weight AS float) ELSE 0 END), 0) AS StdOutput,
-        ISNULL(SUM(CASE WHEN Std IS NOT NULL THEN 1 ELSE 0 END), 0) AS StdCycles,
+        -- Rumus 1 Utilisasi hanya dari siklus yang tepercaya (bukan siklus rusak).
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN CAST(EffSec AS float) / CAST(Std AS float) ELSE 0 END), 0) AS StdRumus1,
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN CAST(ISNULL(ProcCountsInt, 0) AS float) * CAST(Weight AS float) ELSE 0 END), 0) AS StdOutput,
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN 1 ELSE 0 END), 0) AS StdCycles,
+        ISNULL(SUM(IsBad), 0) AS BadCycles,
+        ISNULL(SUM(CASE WHEN IsBad = 1 THEN ISNULL(ProcTimeBig, 0) - EffSec ELSE 0 END), 0) AS BadCutSec,
         MIN(StartDT) AS FirstProcess,
         MAX(StartDT) AS LastProcess
     FROM src
@@ -86,10 +94,12 @@ SELECT
     agg.StdRumus1,
     agg.StdOutput,
     agg.StdCycles,
+    agg.BadCycles,
+    agg.BadCutSec,
     agg.FirstProcess,
     agg.LastProcess
 FROM agg;
-`, tableName, outputWeightApplySQL)
+`, tableName, outputWeightApplySQL, cycleEffectiveApplySQL)
 
 	var ps models.ProductionStats
 	var first sql.NullTime
@@ -115,6 +125,8 @@ FROM agg;
 		&ps.StdRumus1,
 		&ps.StdOutput,
 		&ps.StdCycles,
+		&ps.BadCycles,
+		&ps.BadCutSec,
 		&first,
 		&last,
 	)

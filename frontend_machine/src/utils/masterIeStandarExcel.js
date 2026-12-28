@@ -143,9 +143,11 @@ export async function parseMasterIeStandarFile(file) {
   return normalizeMasterIeStandarRows(excelRows);
 }
 
-export function downloadMasterIeStandarTemplate(templateRows = []) {
+export function downloadMasterIeStandarTemplate(templateRows = [], { filtered = false } = {}) {
   const data = (Array.isArray(templateRows) ? templateRows : [])
     .map((item) => ({
+      WO: String(item?.wo || "").trim(),
+      STYLE: String(item?.style || "").trim(),
       "NAMA PROSES": String(item?.namaProses || "").trim(),
       "PROSES ID": String(item?.prosesId || "").trim(),
       "STANDAR (DETIK)":
@@ -156,14 +158,30 @@ export function downloadMasterIeStandarTemplate(templateRows = []) {
     .filter((row) => row["NAMA PROSES"]);
 
   if (!data.length) {
-    throw new Error("Data Master IE kosong. Sinkron GCC dulu.");
+    throw new Error(
+      filtered
+        ? "Tidak ada nama proses yang sesuai filter."
+        : "Data Master IE kosong. Sinkron GCC dulu."
+    );
   }
 
   const worksheet = XLSX.utils.json_to_sheet(data);
-  worksheet["!cols"] = [{ wch: 48 }, { wch: 14 }, { wch: 16 }, { wch: 12 }];
+  worksheet["!cols"] = [
+    { wch: 22 },
+    { wch: 26 },
+    { wch: 48 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 12 },
+  ];
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "STANDAR_TARGETAN");
-  XLSX.writeFile(workbook, "template-master-ie-standar-targetan.xlsx");
+  XLSX.writeFile(
+    workbook,
+    filtered
+      ? "template-master-ie-standar-targetan-filter.xlsx"
+      : "template-master-ie-standar-targetan.xlsx"
+  );
 
   return { rowCount: data.length };
 }

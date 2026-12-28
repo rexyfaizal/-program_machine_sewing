@@ -16,6 +16,9 @@ type ProcessCycle struct {
 	Status         string  `json:"status"`
 	AbnormalReason string  `json:"abnormalReason"`
 	SPM            float64 `json:"spm"`
+	EffectiveSec   int64   `json:"effectiveSec"`  // waktu efektif (dipotong waktu mesin mati)
+	EffectiveTime  string  `json:"effectiveTime"`
+	Damaged        bool    `json:"damaged"` // siklus rusak
 }
 
 type ProcessGroup struct {
@@ -38,4 +41,32 @@ type HourBar struct {
 	ProcTime string `json:"procTime"`
 	Output   int64  `json:"output"`
 	Cycles   int64  `json:"cycles"`
+}
+
+// BadCycleOffPeriod = rentang waktu mesin mati di dalam siklus rusak.
+type BadCycleOffPeriod struct {
+	Start string `json:"start"`
+	End   string `json:"end"`
+	Sec   int64  `json:"sec"`
+	Text  string `json:"text"`
+}
+
+// BadCycle = siklus yang ProcTime-nya jauh lebih besar dari waktu mesin menyala.
+type BadCycle struct {
+	FileName      string              `json:"fileName"`
+	StartTime     string              `json:"startTime"`
+	EndTime       string              `json:"endTime"`
+	RecordedSec   int64               `json:"recordedSec"`
+	RecordedText  string              `json:"recordedText"`
+	EffectiveSec  int64               `json:"effectiveSec"`
+	EffectiveText string              `json:"effectiveText"`
+	OffSec        int64               `json:"offSec"`
+	OffText       string              `json:"offText"`
+	OffPeriods    []BadCycleOffPeriod `json:"offPeriods"`
+	ProcCounts    int64               `json:"procCounts"`
+	EndStitch     int64               `json:"endStitch"`
+	FileStitches  int64               `json:"fileStitches"`
+	StopInterval  *float64            `json:"stopInterval,omitempty"`
+	ProcTimeStop  *float64            `json:"procTimeWithStop,omitempty"`
+	Reason        string              `json:"reason"`
 }

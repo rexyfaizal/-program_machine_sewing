@@ -18,6 +18,7 @@ import {
   getMachineStatusText,
 } from "../../utils/machineStatus";
 import { parseLocationParts } from "../../utils/gm3Shift";
+import BadCycleBadge from "./BadCycleBadge.vue";
 
 function getBranchLabel(machine) {
   const { factory } = parseLocationParts(machine?.location);
@@ -969,6 +970,11 @@ onBeforeUnmount(() => {
             <td v-if="showCol('output')" class="right">
               <strong>{{ m.output || 0 }}</strong>
               <small>{{ m.complete || 0 }} complete</small>
+              <BadCycleBadge
+                :count="Number(m.badCycleCount || 0)"
+                :cut-sec="Number(m.badCycleCutSec || 0)"
+                :cycles="m.badCycles || []"
+              />
             </td>
 
             <td v-if="showCol('uuid')" class="mono">
@@ -1121,6 +1127,11 @@ onBeforeUnmount(() => {
             <td v-if="showCol('procTime')" class="center time-cell">
               {{ formatHour(m.procTime) }}
               <small>{{ formatMinute(m.procTime) }}</small>
+              <BadCycleBadge
+                :count="Number(m.badCycleCount || 0)"
+                :cut-sec="Number(m.badCycleCutSec || 0)"
+                :cycles="m.badCycles || []"
+              />
             </td>
 
             <td v-if="showCol('lossTime')" class="center time-cell">

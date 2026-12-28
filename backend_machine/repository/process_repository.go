@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"math"
 	"sort"
 	"time"
@@ -43,11 +44,14 @@ SELECT
     src0.FileStitchesInt,
     src0.NodeDistanceInt,
     src0.StartDT,
-    CAST(` + outputWeightExprSQL + ` AS FLOAT) AS Weight
+    CAST(` + outputWeightExprSQL + ` AS FLOAT) AS Weight,
+    CAST(` + cycleEffSecExprSQL + ` AS bigint) AS EffSec,
+    CAST(` + cycleBadExprSQL + ` AS int) AS IsBad
 FROM src0
 %s
+%s
 ORDER BY src0.StartDT ASC;
-`, tableName, outputWeightApplySQL)
+`, tableName, outputWeightApplySQL, cycleEffectiveApplySQL)
 
 	rows, err := r.DB.QueryContext(ctx, query,
 		sql.Named("start_time", start),
@@ -66,6 +70,8 @@ ORDER BY src0.StartDT ASC;
 		Complete     int64
 		Incomplete   int64
 		ProcSec      int64
+		GoodProcSec  int64
+		GoodCycles   int64
 		MaxCycle     int64
 		FirstProcess time.Time
 		LastProcess  time.Time
@@ -93,8 +99,10 @@ ORDER BY src0.StartDT ASC;
 		var nodeDistance int64
 		var startDT sql.NullTime
 		var weight sql.NullFloat64
+		var effSec int64
+		var isBad int
 
-		if err := rows.Scan(&fileName, &procCounts, &procSec, &endStitch, &fileStitches, &nodeDistance, &startDT, &weight); err != nil {
+		if err := rows.Scan(&fileName, &procCounts, &procSec, &endStitch, &fileStitches, &nodeDistance, &startDT, &weight, &effSec, &isBad); err != nil {
 			return nil, nil, nil, err
 		}
 
@@ -143,6 +151,12 @@ ORDER BY src0.StartDT ASC;
 			Status:         status,
 			AbnormalReason: utils.AbnormalReason(procCounts, endStitch, fileStitches),
 			SPM:            spm,
+			EffectiveSec:   effSec,
+			EffectiveTime:  utils.FormatDuration(effSec),
+			Damaged:        isBad == 1,
+		}
+		if event.Damaged {
+			event.Status = "RUSAK"
 		}
 
 		events = append(events, event)
@@ -159,10 +173,14 @@ ORDER BY src0.StartDT ASC;
 
 		g.Output += weightedOutput
 		g.Cycles++
-		g.ProcSec += procSec
+		g.ProcSec += effSec
 
-		if procSec > g.MaxCycle {
-			g.MaxCycle = procSec
+		if isBad == 0 {
+			g.GoodProcSec += procSec
+			g.GoodCycles++
+			if procSec > g.MaxCycle {
+				g.MaxCycle = procSec
+			}
 		}
 
 		if status == "OK" {
@@ -189,7 +207,7 @@ ORDER BY src0.StartDT ASC;
 			hours[hourKey] = h
 		}
 
-		h.ProcSec += procSec
+		h.ProcSec += effSec
 		h.Output += weightedOutput
 		h.Cycles++
 	}
@@ -202,8 +220,8 @@ ORDER BY src0.StartDT ASC;
 
 	for _, g := range groups {
 		avg := 0.0
-		if g.Cycles > 0 {
-			avg = utils.Round2(float64(g.ProcSec) / float64(g.Cycles))
+		if g.GoodCycles > 0 {
+			avg = utils.Round2(float64(g.GoodProcSec) / float64(g.GoodCycles))
 		}
 
 		groupList = append(groupList, models.ProcessGroup{
@@ -244,6 +262,36 @@ ORDER BY src0.StartDT ASC;
 	sort.Slice(hourList, func(i, j int) bool {
 		return hourList[i].Hour < hourList[j].Hour
 	})
+
+	// Rincian siklus rusak: isi keterangan di baris siklus yang bersangkutan.
+	hasBad := false
+	for _, e := range events {
+		if e.Damaged {
+			hasBad = true
+			break
+		}
+	}
+	if hasBad {
+		bad, err := r.GetBadCycles(ctx, tableName, start, end)
+		if err != nil {
+			log.Printf("process detail bad cycles table=%s: %v", tableName, err)
+		} else {
+			byStart := make(map[string]models.BadCycle, len(bad))
+			for _, b := range bad {
+				byStart[b.StartTime] = b
+			}
+			for i := range events {
+				if !events[i].Damaged {
+					continue
+				}
+				if b, ok := byStart[events[i].StartTime]; ok {
+					events[i].AbnormalReason = b.Reason
+				} else {
+					events[i].AbnormalReason = "Siklus rusak: ProcTime melebihi waktu mesin menyala."
+				}
+			}
+		}
+	}
 
 	return events, groupList, hourList, nil
 }

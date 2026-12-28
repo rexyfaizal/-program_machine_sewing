@@ -52,6 +52,7 @@ export function buildProcessDetailExportRows(
       event?.lossTimeSec == null ? "" : Number(event.lossTimeSec),
     "Proc Time": String(event?.procTime || "00:00"),
     "Proc (detik)": Number(event?.procSec || 0),
+    "Proc Efektif (detik)": Number(event?.effectiveSec ?? event?.procSec ?? 0),
     Count: Number(event?.procCounts || 0),
     Output: Number.isFinite(Number(event?.output))
       ? Number(event.output)
@@ -82,6 +83,10 @@ export function buildProcessDetailExportRows(
     "Losstime (detik)": totalLossSec,
     "Proc Time": "",
     "Proc (detik)": "",
+    "Proc Efektif (detik)": rows.reduce(
+      (sum, row) => sum + (Number(row["Proc Efektif (detik)"]) || 0),
+      0
+    ),
     Count: "",
     Output: totalOutput,
     "Output per Cycle": "",
@@ -125,6 +130,7 @@ export function exportProcessDetailExcel({
     { wch: 14 },
     { wch: 12 },
     { wch: 12 },
+    { wch: 16 },
     { wch: 8 },
     { wch: 10 },
     { wch: 16 },
@@ -132,7 +138,7 @@ export function exportProcessDetailExcel({
     { wch: 14 },
     { wch: 10 },
     { wch: 12 },
-    { wch: 28 },
+    { wch: 70 },
   ];
 
   XLSX.utils.book_append_sheet(workbook, sheet, "Detail Output");

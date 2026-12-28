@@ -1093,6 +1093,9 @@ export function useDashboard() {
           : "NO_STD",
         utilisasiAvailable,
         utilisasiSource,
+        badCycleCount: toNumber(getVal(row, "badCycleCount") || 0),
+        badCycleCutSec: toNumber(getVal(row, "badCycleCutSec") || 0),
+        badCycles: Array.isArray(row?.badCycles) ? row.badCycles : [],
         stdProc,
         stdOutput,
 
