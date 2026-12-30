@@ -45,6 +45,7 @@ SELECT
     src0.NodeDistanceInt,
     src0.StartDT,
     CAST(` + outputWeightExprSQL + ` AS FLOAT) AS Weight,
+    CAST(` + outputStdExprSQL + ` AS FLOAT) AS Std,
     CAST(` + cycleEffSecExprSQL + ` AS bigint) AS EffSec,
     CAST(` + cycleBadExprSQL + ` AS int) AS IsBad
 FROM src0
@@ -99,10 +100,11 @@ ORDER BY src0.StartDT ASC;
 		var nodeDistance int64
 		var startDT sql.NullTime
 		var weight sql.NullFloat64
+		var standar sql.NullFloat64
 		var effSec int64
 		var isBad int
 
-		if err := rows.Scan(&fileName, &procCounts, &procSec, &endStitch, &fileStitches, &nodeDistance, &startDT, &weight, &effSec, &isBad); err != nil {
+		if err := rows.Scan(&fileName, &procCounts, &procSec, &endStitch, &fileStitches, &nodeDistance, &startDT, &weight, &standar, &effSec, &isBad); err != nil {
 			return nil, nil, nil, err
 		}
 
@@ -154,6 +156,14 @@ ORDER BY src0.StartDT ASC;
 			EffectiveSec:   effSec,
 			EffectiveTime:  utils.FormatDuration(effSec),
 			Damaged:        isBad == 1,
+		}
+		if standar.Valid && standar.Float64 > 0 {
+			std := standar.Float64
+			event.Standar = &std
+			if isBad == 0 {
+				rumus := float64(effSec) / std
+				event.Rumus1 = &rumus
+			}
 		}
 		if event.Damaged {
 			event.Status = "RUSAK"

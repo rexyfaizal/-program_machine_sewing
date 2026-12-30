@@ -1090,6 +1090,8 @@ export function extractProductivityMetrics(row) {
   const utilAvailable = utilAvailableRaw === false ? false : true;
   const stdProc = toNumber(getVal(row, "stdProc") || 0);
   const stdOutput = toNumber(getVal(row, "stdOutput") || 0);
+  const stdEarnedSec = toNumber(getVal(row, "stdEarnedSec", "stdProc") || 0);
+  const stdProcSec = toNumber(getVal(row, "stdProcSec") || 0);
 
   if (utilSource === "standar") {
     productivity = Math.min(
@@ -1112,6 +1114,8 @@ export function extractProductivityMetrics(row) {
     status: utilAvailable ? statusFromProductivity(productivity) : "NO_STD",
     stdProc,
     stdOutput,
+    stdEarnedSec,
+    stdProcSec,
     utilisasiAvailable: utilAvailable,
   };
 }
@@ -1366,6 +1370,8 @@ export function normalizeRangeItem(
     status: metrics.status || statusFromProductivity(productivity),
     stdProc: toNumber(metrics.stdProc),
     stdOutput: toNumber(metrics.stdOutput),
+    stdEarnedSec: toNumber(metrics.stdEarnedSec || metrics.stdProc),
+    stdProcSec: toNumber(metrics.stdProcSec),
     utilisasiAvailable: metrics.utilisasiAvailable !== false,
   };
 }
@@ -1464,6 +1470,8 @@ export function expandRangeItemsForAllShifts(
         status: resolved.status || statusFromProductivity(resolved.productivity),
         stdProc: toNumber(resolved.stdProc),
         stdOutput: toNumber(resolved.stdOutput),
+        stdEarnedSec: toNumber(resolved.stdEarnedSec || resolved.stdProc),
+        stdProcSec: toNumber(resolved.stdProcSec),
         utilisasiAvailable: resolved.utilisasiAvailable !== false,
       });
       produced = true;
@@ -1480,6 +1488,8 @@ export function expandRangeItemsForAllShifts(
         status: item.status,
         stdProc: toNumber(item.stdProc),
         stdOutput: toNumber(item.stdOutput),
+        stdEarnedSec: toNumber(item.stdEarnedSec || item.stdProc),
+        stdProcSec: toNumber(item.stdProcSec),
         utilisasiAvailable: item.utilisasiAvailable !== false,
       };
 
@@ -1504,6 +1514,8 @@ export function expandRangeItemsForAllShifts(
         status: resolved.status || statusFromProductivity(resolved.productivity),
         stdProc: toNumber(resolved.stdProc),
         stdOutput: toNumber(resolved.stdOutput),
+        stdEarnedSec: toNumber(resolved.stdEarnedSec || resolved.stdProc),
+        stdProcSec: toNumber(resolved.stdProcSec),
         utilisasiAvailable: resolved.utilisasiAvailable !== false,
       });
       produced = true;
@@ -1845,6 +1857,8 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
         totalOutput: 0,
         totalStdProc: 0,
         totalStdOutput: 0,
+        totalStdEarnedSec: 0,
+        totalStdProcSec: 0,
         dayCount: 0,
         unavailableDays: 0,
         weightedCycleSum: 0,
@@ -1865,6 +1879,8 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
     current.totalOutput += Number(item.output || 0);
     current.totalStdProc += Number(item.stdProc || 0);
     current.totalStdOutput += Number(item.stdOutput || 0);
+    current.totalStdEarnedSec += Number(item.stdEarnedSec || item.stdProc || 0);
+    current.totalStdProcSec += Number(item.stdProcSec || 0);
     current.dayCount += 1;
     if (item.utilisasiAvailable === false) current.unavailableDays += 1;
 
@@ -1951,13 +1967,13 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
 
   return [...map.values()]
     .map((item) => {
-      // Utilisasi rentang: Rumus 1 (SUM ProcTime/Standar) ÷ SUM Output ber-Standar.
+      // Utilisasi rentang: SUM(Standar x Output) ÷ SUM(Total Process Time siklus ber-Standar).
       // Tanpa data Standar: hybrid -> Process ÷ Runtime; semua hari tanpa Standar (mode standar) -> "-".
-      const hasStd = item.totalStdOutput > 0;
+      const hasStd = item.totalStdProcSec > 0;
       const utilisasiAvailable =
         hasStd || item.dayCount === 0 || item.unavailableDays < item.dayCount;
       const productivity = hasStd
-        ? Math.min((item.totalStdProc / item.totalStdOutput) * 100, 100)
+        ? Math.min((item.totalStdEarnedSec / item.totalStdProcSec) * 100, 100)
         : !utilisasiAvailable
           ? 0
           : item.totalPowerOn > 0
@@ -1988,6 +2004,8 @@ export function buildRangeSummaryBaseRows(items, rangeStart, rangeEnd, shiftCode
         avgCT: Number(avgCT.toFixed(2)),
         totalStdProc: item.totalStdProc,
         totalStdOutput: item.totalStdOutput,
+        totalStdEarnedSec: item.totalStdEarnedSec,
+        totalStdProcSec: item.totalStdProcSec,
         utilisasiAvailable,
         productivity: Number(productivity.toFixed(2)),
         status: utilisasiAvailable ? statusFromProductivity(productivity) : "NO_STD",

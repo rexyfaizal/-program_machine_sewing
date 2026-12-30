@@ -1021,6 +1021,8 @@ export function useDashboard() {
       const utilisasiAvailable = getVal(row, "utilisasiAvailable") !== false;
       const stdProc = toNumber(getVal(row, "stdProc") || 0);
       const stdOutput = toNumber(getVal(row, "stdOutput") || 0);
+      const stdEarnedSec = toNumber(getVal(row, "stdEarnedSec", "stdProc") || 0);
+      const stdProcSec = toNumber(getVal(row, "stdProcSec") || 0);
 
       let productivity =
         adjusted.runtime > 0
@@ -1098,6 +1100,8 @@ export function useDashboard() {
         badCycles: Array.isArray(row?.badCycles) ? row.badCycles : [],
         stdProc,
         stdOutput,
+        stdEarnedSec,
+        stdProcSec,
 
         output,
         cycles,
@@ -1327,6 +1331,8 @@ export function useDashboard() {
         utilisasiAvailable: item.utilisasiAvailable !== false,
         stdProc: Number(item.totalStdProc || 0),
         stdOutput: Number(item.totalStdOutput || 0),
+        stdEarnedSec: Number(item.totalStdEarnedSec || item.totalStdProc || 0),
+        stdProcSec: Number(item.totalStdProcSec || 0),
         status: item.status || getProductivityStatus(productivity),
         output,
         cycles: 0,

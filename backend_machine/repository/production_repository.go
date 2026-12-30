@@ -62,8 +62,10 @@ WITH src0 AS (
         ISNULL(MAX(CASE WHEN IsBad = 0 THEN ISNULL(ProcTimeBig, 0) ELSE 0 END), 0) AS MaxCycle,
         ISNULL(SUM(CASE WHEN IsBad = 0 AND ISNULL(ProcTimeBig, 0) >= 300 THEN 1 ELSE 0 END), 0) AS SlowCycles,
         COUNT(DISTINCT NULLIF(FileName, '')) AS UniqueFiles,
-        -- Rumus 1 Utilisasi hanya dari siklus yang tepercaya (bukan siklus rusak).
+        -- Utilisasi hanya dari siklus yang tepercaya (bukan siklus rusak).
         ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN CAST(EffSec AS float) / CAST(Std AS float) ELSE 0 END), 0) AS StdRumus1,
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN CAST(Std AS float) * CAST(ISNULL(ProcCountsInt, 0) AS float) * CAST(Weight AS float) ELSE 0 END), 0) AS StdEarnedSec,
+        ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN EffSec ELSE 0 END), 0) AS StdProcSec,
         ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN CAST(ISNULL(ProcCountsInt, 0) AS float) * CAST(Weight AS float) ELSE 0 END), 0) AS StdOutput,
         ISNULL(SUM(CASE WHEN Std IS NOT NULL AND IsBad = 0 THEN 1 ELSE 0 END), 0) AS StdCycles,
         ISNULL(SUM(IsBad), 0) AS BadCycles,
@@ -92,6 +94,8 @@ SELECT
         ORDER BY COUNT(1) DESC, s.FileName ASC
     ), '-') AS TopFile,
     agg.StdRumus1,
+    agg.StdEarnedSec,
+    agg.StdProcSec,
     agg.StdOutput,
     agg.StdCycles,
     agg.BadCycles,
@@ -123,6 +127,8 @@ FROM agg;
 		&ps.UniqueFiles,
 		&ps.TopFile,
 		&ps.StdRumus1,
+		&ps.StdEarnedSec,
+		&ps.StdProcSec,
 		&ps.StdOutput,
 		&ps.StdCycles,
 		&ps.BadCycles,

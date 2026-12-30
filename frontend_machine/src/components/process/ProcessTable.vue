@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from "vue";
-import { exportProcessDetailExcel } from "../../utils/processDetailExportExcel";
+import { exportProcessDetailExcel, summarizeProcessUtilisasi } from "../../utils/processDetailExportExcel";
 import { formatDurationHHMMSS } from "../../utils/format";
+import Rumus1DetailModal from "./Rumus1DetailModal.vue";
 
 const props = defineProps({
   events: {
@@ -48,11 +49,16 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  detailMachine: {
+    type: Object,
+    default: null,
+  },
 });
 
 const emit = defineEmits(["prev", "next", "go", "notice"]);
 
 const exporting = ref(false);
+const rumus1Open = ref(false);
 
 const startNo = computed(() => {
   return (props.page - 1) * props.pageSize;
@@ -98,9 +104,53 @@ function formatOutput(value) {
   return String(Number(n.toFixed(2)));
 }
 
+function eventStandar(event) {
+  const n = Number(event?.standar);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n;
+}
+
+function formatStandar(event) {
+  const n = eventStandar(event);
+  if (n == null) return "-";
+  return String(Number(n.toFixed(2)));
+}
+
 const totalOutput = computed(() =>
   (props.events || []).reduce((sum, event) => sum + eventOutput(event), 0)
 );
+
+const utilSummary = computed(() => summarizeProcessUtilisasi(props.events || []));
+
+const totalProcTime = computed(() => formatDurationHHMMSS(utilSummary.value.totalProcSec));
+const earnedText = computed(() =>
+  utilSummary.value.hasStandar ? utilSummary.value.earnedSec.toFixed(2) : "-"
+);
+const stdProcText = computed(() =>
+  utilSummary.value.hasStandar ? String(utilSummary.value.stdProcSec) : "-"
+);
+
+const standarText = computed(() => {
+  const summary = utilSummary.value;
+  if (!summary.hasStandar) return "-";
+  if (summary.standarValues.length === 1) {
+    return `${Number(summary.standarValues[0].toFixed(2))} dtk`;
+  }
+  return summary.standarValues.map((n) => Number(n.toFixed(2))).join(" / ");
+});
+
+const utilisasiText = computed(() => {
+  const summary = utilSummary.value;
+  if (summary.hasStandar) return `${summary.utilisasiPct.toFixed(2)}%`;
+
+  const machine = props.detailMachine || {};
+  if (machine.utilisasiAvailable === false) return "-";
+  const pct = Number(machine.productivityPct);
+  if (Number.isFinite(pct) && String(machine.utilisasiSource || "") === "runtime") {
+    return `${Math.min(pct, 100).toFixed(2)}%`;
+  }
+  return "-";
+});
 
 const damagedCount = computed(
   () => (props.events || []).filter((event) => event?.damaged).length
@@ -159,6 +209,11 @@ function handleExportExcel() {
 
       <div class="process-totals" v-if="events.length">
         <div class="process-total-item">
+          <span>Total Process Time</span>
+          <strong>{{ totalProcTime }}</strong>
+          <small>{{ utilSummary.totalProcSec }}s</small>
+        </div>
+        <div class="process-total-item">
           <span>Total Jeda Waktu Antar Output</span>
           <strong>{{ totalGapTime }}</strong>
         </div>
@@ -178,6 +233,44 @@ function handleExportExcel() {
       </button>
     </div>
 
+    <div v-if="events.length" class="util-summary">
+      <div class="util-item">
+        <span>Standart Time Sewing</span>
+        <strong>{{ standarText }}</strong>
+      </div>
+      <div class="util-item">
+        <span>Output dihitung</span>
+        <strong>{{ utilSummary.hasStandar ? formatOutput(utilSummary.stdOutput) : "-" }}</strong>
+      </div>
+      <button
+        type="button"
+        class="util-item util-item-click"
+        @click="rumus1Open = true"
+      >
+        <span>Waktu Siklus × Output</span>
+        <strong>{{ earnedText }}</strong>
+        <small>Klik untuk detail perhitungan</small>
+      </button>
+      <div class="util-item">
+        <span>Total Process Time</span>
+        <strong>{{ stdProcText }} dtk</strong>
+      </div>
+      <div class="util-item util-item-main">
+        <span>Utilisasi Mesin</span>
+        <strong>{{ utilisasiText }}</strong>
+        <small v-if="utilSummary.rawPct > 100">
+          hasil hitung {{ utilSummary.rawPct.toFixed(2) }}% (maks. 100%)
+        </small>
+      </div>
+      <p class="util-formula">
+        Utilisasi = (Standar Sewing × Output) ÷ Total Process Time × 100, maksimal 100%.
+        Siklus rusak dan siklus tanpa Standar tidak ikut perhitungan.
+        <template v-if="utilSummary.missingStandar">
+          {{ utilSummary.missingStandar }} siklus tanpa Standar ditampilkan "-".
+        </template>
+      </p>
+    </div>
+
     <div class="table-wrap">
       <table>
         <thead>
@@ -190,7 +283,8 @@ function handleExportExcel() {
             <th>Detail Losstime</th>
             <th>Waktu Losstime</th>
             <th>Proc Time</th>
-            <th>Count</th>
+            <th>Standar (detik)</th>
+            <th>Proc Efektif</th>
             <th>Output</th>
             <th>Stitch</th>
             <th>Node Distance</th>
@@ -260,13 +354,16 @@ function handleExportExcel() {
             <td class="right">
               <strong>{{ e.procTime || "00:00" }}</strong>
               <small>{{ e.procSec || 0 }}s</small>
-              <small v-if="e.damaged" class="eff-note">
-                dihitung {{ e.effectiveTime }} ({{ e.effectiveSec }}s)
-              </small>
             </td>
 
             <td class="right">
-              {{ e.procCounts || 0 }}
+              {{ formatStandar(e) }}
+            </td>
+
+            <td class="right">
+              <strong>{{ e.effectiveTime || e.procTime || "00:00" }}</strong>
+              <small>{{ e.effectiveSec ?? e.procSec ?? 0 }}s</small>
+              <small v-if="e.damaged" class="eff-note">tidak ikut perhitungan</small>
             </td>
 
             <td class="right">
@@ -321,7 +418,12 @@ function handleExportExcel() {
             <td class="right">
               <strong>{{ totalLossTime }}</strong>
             </td>
-            <td colspan="2"></td>
+            <td></td>
+            <td></td>
+            <td class="right">
+              <strong>{{ totalProcTime }}</strong>
+              <small>{{ utilSummary.totalProcSec }}s</small>
+            </td>
             <td class="right">
               <strong>{{ formatOutput(totalOutput) }}</strong>
             </td>
@@ -356,6 +458,12 @@ function handleExportExcel() {
         </button>
       </div>
     </div>
+
+    <Rumus1DetailModal
+      :show="rumus1Open"
+      :events="events"
+      @close="rumus1Open = false"
+    />
   </section>
 </template>
 
@@ -433,6 +541,83 @@ function handleExportExcel() {
   font-variant-numeric: tabular-nums;
 }
 
+.process-total-item small {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.util-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.util-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.util-item span {
+  color: #475569;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.util-item strong {
+  color: #0f172a;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.util-item small {
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.util-item-click {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.util-item-click:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.util-item-click small {
+  color: #1d4ed8;
+}
+
+.util-item-main {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.util-item-main span {
+  color: #047857;
+}
+
+.util-formula {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
 .damaged-note {
   color: #b45309;
   font-weight: 800;
@@ -462,5 +647,11 @@ function handleExportExcel() {
   background: #f8fafc;
   border-top: 2px solid #cbd5e1;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .util-summary {
+    grid-template-columns: repeat(2, minmax(140px, 1fr));
+  }
 }
 </style>

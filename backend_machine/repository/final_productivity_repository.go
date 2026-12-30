@@ -177,6 +177,14 @@ func (r *Repository) GetMachineProductivityFinal(
 	}
 
 	periodStart, periodEnd := parseFinalPeriod(agg.PeriodStart, agg.PeriodEnd, workDate)
+	correctedPower := r.correctStaleMidnightPower(ctx, m.UUID, periodStart, periodEnd, agg.PowerSeconds)
+	if correctedPower != agg.PowerSeconds {
+		agg.PowerSeconds = correctedPower
+		agg.LossSeconds = agg.PowerSeconds - agg.ProcessSeconds
+		if agg.LossSeconds < 0 {
+			agg.LossSeconds = 0
+		}
+	}
 
 	ps, err := r.GetProductionStats(ctx, tableName, periodStart, periodEnd)
 	if err != nil {

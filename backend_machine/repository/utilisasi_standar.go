@@ -34,16 +34,16 @@ func utilisasiMode() string {
 
 // utilisasiFromStandar menghitung Utilisasi berbasis Standart Time Sewing:
 //
-//	Rumus 1   = SUM(ProcTime / Standart Time Sewing)
-//	Utilisasi = Rumus 1 / Output (ProcCounts x O/C) x 100, maksimal 100.
+//	Waktu Siklus x Output = SUM(Standar x Output)
+//	Utilisasi = (Waktu Siklus x Output) / Total Process Time x 100, maksimal 100.
 //
-// ok=false kalau tidak ada siklus ber-Standar / Output = 0.
-func utilisasiFromStandar(ps models.ProductionStats) (rumus1, raw, pct float64, ok bool) {
-	if ps.StdCycles <= 0 || ps.StdOutput <= 0 {
+// ok=false kalau tidak ada siklus ber-Standar / Total Process Time = 0.
+func utilisasiFromStandar(ps models.ProductionStats) (earned, raw, pct float64, ok bool) {
+	if ps.StdCycles <= 0 || ps.StdProcSec <= 0 {
 		return 0, 0, 0, false
 	}
-	rumus1 = ps.StdRumus1
-	raw = rumus1 / ps.StdOutput * 100
+	earned = ps.StdEarnedSec
+	raw = earned / float64(ps.StdProcSec) * 100
 	pct = raw
 	if pct > 100 {
 		pct = 100
@@ -51,7 +51,7 @@ func utilisasiFromStandar(ps models.ProductionStats) (rumus1, raw, pct float64, 
 	if pct < 0 {
 		pct = 0
 	}
-	return rumus1, raw, pct, true
+	return earned, raw, pct, true
 }
 
 // applyUtilisasiStandar menimpa Utilisasi (pct/raw/status) pada baris sesuai mode.
@@ -60,6 +60,8 @@ func applyUtilisasiStandar(row *models.ProductivityRow, ps models.ProductionStat
 	row.UtilisasiSource = "runtime"
 	row.UtilisasiAvailable = true
 	row.StdProc = 0
+	row.StdEarnedSec = 0
+	row.StdProcSec = 0
 	row.StdOutput = 0
 
 	mode := utilisasiMode()
@@ -67,9 +69,11 @@ func applyUtilisasiStandar(row *models.ProductivityRow, ps models.ProductionStat
 		return
 	}
 
-	if rumus1, raw, pct, ok := utilisasiFromStandar(ps); ok {
+	if earned, raw, pct, ok := utilisasiFromStandar(ps); ok {
 		row.UtilisasiSource = "standar"
-		row.StdProc = rumus1
+		row.StdProc = earned
+		row.StdEarnedSec = earned
+		row.StdProcSec = ps.StdProcSec
 		row.StdOutput = ps.StdOutput
 		row.ProductivityRaw = utils.Round2(raw)
 		row.ProductivityPct = utils.Round2(pct)

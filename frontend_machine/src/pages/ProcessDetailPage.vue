@@ -404,6 +404,7 @@ onMounted(() => {
         :uuid="selectedUUID"
         :location="displayMachine.location || ''"
         :selected-date="localDate"
+        :detail-machine="detailMachine"
         @prev="prevDetailPage"
         @next="nextDetailPage"
         @go="goDetailPage"

@@ -17,10 +17,12 @@ type ProductionStats struct {
 	LastProcess  string
 
 	// Bahan Utilisasi berbasis Standart Time Sewing (Master IE).
-	// Hanya siklus yang prosesnya punya Standar yang dihitung.
-	StdRumus1 float64 // Rumus 1 = SUM(ProcTime / Standar)
-	StdOutput float64 // SUM(ProcCounts x O/C) pada siklus yang punya Standar
-	StdCycles int64   // jumlah siklus yang punya Standar
+	// Hanya siklus yang prosesnya punya Standar dan bukan siklus rusak.
+	StdRumus1    float64 // tidak dipakai rumus baru; tetap diisi untuk kompatibilitas
+	StdEarnedSec float64 // SUM(Standar x Output) = Waktu Siklus x Output
+	StdProcSec   int64   // SUM(Proc efektif) pada siklus yang ikut utilisasi
+	StdOutput    float64 // SUM(ProcCounts x O/C) pada siklus yang punya Standar
+	StdCycles    int64   // jumlah siklus yang punya Standar
 
 	// Siklus rusak: ProcTime tercatat >> waktu mesin benar-benar menyala.
 	BadCycles int64 // jumlah siklus rusak
@@ -57,10 +59,14 @@ type ProductivityRow struct {
 	// Sumber rumus Utilisasi: "standar" (Standart Time Sewing) | "runtime" (Process / Runtime).
 	UtilisasiSource    string `json:"utilisasiSource"`
 	UtilisasiAvailable bool   `json:"utilisasiAvailable"`
-	// Rumus 1 = Total Proc / Standart Time Sewing (angka bantu, 0 kalau tidak dihitung).
+	// StdProc = Waktu Siklus x Output = SUM(Standar x Output), pembilang utilisasi.
 	StdProc float64 `json:"stdProc"`
-	// Output (ProcCounts x O/C) pada siklus yang punya Standar = pembagi Rumus 1.
-	// Dikirim supaya ringkasan rentang tanggal bisa menjumlah: SUM(StdProc) / SUM(StdOutput).
+	// StdEarnedSec sama dengan StdProc, dikirim eksplisit untuk ringkasan rentang.
+	StdEarnedSec float64 `json:"stdEarnedSec"`
+	// StdProcSec = Total Process Time siklus yang ikut utilisasi, penyebut utilisasi.
+	// Rentang tanggal: SUM(StdEarnedSec) / SUM(StdProcSec).
+	StdProcSec int64 `json:"stdProcSec"`
+	// Output (ProcCounts x O/C) pada siklus yang punya Standar.
 	StdOutput float64 `json:"stdOutput"`
 
 	// Siklus rusak (mesin mati di tengah siklus): jumlah, total detik yang dipotong, dan rinciannya.

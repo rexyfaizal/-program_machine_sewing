@@ -173,7 +173,9 @@ SELECT CAST(ISNULL(runtime_seconds, 0) AS BIGINT) FROM shift_totals;
 		return 0, nil
 	}
 
-	return runtimeSec.Int64, nil
+	workStart := workDate.Add(time.Duration(workStartMin) * time.Minute)
+	workEnd := workDate.Add(time.Duration(workEndMin) * time.Minute)
+	return r.correctStaleMidnightPower(ctx, uuid, workStart, workEnd, runtimeSec.Int64), nil
 }
 
 // GetShiftProcessSec menghitung process time mesin per segment shift.

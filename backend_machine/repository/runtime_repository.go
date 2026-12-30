@@ -53,7 +53,7 @@ WHERE LOWER(LTRIM(RTRIM([UUID]))) = LOWER(LTRIM(RTRIM(@uuid)))
 	if !runtimeSec.Valid || runtimeSec.Int64 < 0 {
 		return 0, nil
 	}
-	return runtimeSec.Int64, nil
+	return r.correctStaleMidnightPower(ctx, uuid, start, end, runtimeSec.Int64), nil
 }
 
 // GetRuntimeSec menghitung Power On Duration seperti aplikasi bawaan:
@@ -191,5 +191,8 @@ FROM merged_runtime;
 		return 0, nil
 	}
 
-	return runtimeSec.Int64, nil
+	// GetRuntimeSec menerima waktu naive yang dikirim sebagai UTC.
+	windowStart := time.Date(start.Year(), start.Month(), start.Day(), start.Hour(), start.Minute(), start.Second(), 0, time.Local)
+	windowEnd := time.Date(end.Year(), end.Month(), end.Day(), end.Hour(), end.Minute(), end.Second(), 0, time.Local)
+	return r.correctStaleMidnightPower(ctx, uuid, windowStart, windowEnd, runtimeSec.Int64), nil
 }

@@ -16,9 +16,11 @@ type ProcessCycle struct {
 	Status         string  `json:"status"`
 	AbnormalReason string  `json:"abnormalReason"`
 	SPM            float64 `json:"spm"`
-	EffectiveSec   int64   `json:"effectiveSec"`  // waktu efektif (dipotong waktu mesin mati)
-	EffectiveTime  string  `json:"effectiveTime"`
-	Damaged        bool    `json:"damaged"` // siklus rusak
+	EffectiveSec   int64    `json:"effectiveSec"`  // waktu efektif (dipotong waktu mesin mati)
+	EffectiveTime  string   `json:"effectiveTime"`
+	Damaged        bool     `json:"damaged"` // siklus rusak
+	Standar        *float64 `json:"standar"` // Standart Time Sewing (detik); null jika belum diisi
+	Rumus1         *float64 `json:"rumus1"`  // Proc efektif ÷ Standar; null jika tidak ikut utilisasi
 }
 
 type ProcessGroup struct {
